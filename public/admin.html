@@ -18,7 +18,10 @@
       <h2>Log in</h2>
       <div class="row" style="flex-direction:column;align-items:stretch">
         <input id="loginName" placeholder="Your name (servant)" />
-        <input id="loginPin" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="PIN" />
+        <div class="pw">
+          <input id="loginPin" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="PIN" />
+          <button id="pinEye" type="button" class="eye" aria-label="Show PIN">👁️</button>
+        </div>
         <button id="loginBtn">Log in</button>
       </div>
     </div>
@@ -196,6 +199,13 @@
       tryLogin();
     };
     $('#loginPin').onkeydown = e => { if (e.key === 'Enter') $('#loginBtn').click(); };
+    $('#pinEye').onclick = () => {
+      const input = $('#loginPin'), show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      $('#pinEye').textContent = show ? '🙈' : '👁️';
+      $('#pinEye').setAttribute('aria-label', show ? 'Hide PIN' : 'Show PIN');
+      input.focus();
+    };
     function logout() {
       pin = ''; localStorage.removeItem('servantPin');
       $('#login').classList.remove('hidden'); $('#app').classList.add('hidden');

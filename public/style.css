@@ -68,6 +68,13 @@ button.ghost { background: var(--primary-soft); color: var(--primary); }
 button.danger { background: #fdecec; color: var(--red); }
 button.small { padding: 6px 10px; font-size: .85rem; border-radius: 10px; }
 
+.pw { position: relative; }
+.pw input { padding-right: 48px; }
+.pw .eye {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  background: none; padding: 6px 10px; font-size: 1.1rem; line-height: 1;
+}
+
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row > .grow { flex: 1; min-width: 140px; }
 .muted { color: var(--muted); }
