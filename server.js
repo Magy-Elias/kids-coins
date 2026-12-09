@@ -1,58 +1,122 @@
 // Kids Coins — نظام نقاط الأولاد
-// Zero-dependency Node.js server. Data is stored in a JSON file.
+// Zero-dependency Node.js app.
+//  - Locally: `node server.js` stores data in a JSON file.
+//  - On Vercel: api/index.js uses the exported handler; data is stored in Upstash Redis.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
+const IS_VERCEL = !!process.env.VERCEL;
 const PORT = Number(process.env.PORT) || 3000;
-const SERVANT_PIN = process.env.SERVANT_PIN || '1234';
+const SERVANT_PIN = process.env.SERVANT_PIN || (IS_VERCEL ? '' : '1234');
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'db.json');
+const REDIS_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+const REDIS_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
-if (!process.env.SERVANT_PIN) {
-  console.warn('⚠️  SERVANT_PIN not set — using default "1234". Set it before sharing the link!');
+const COLLECTIONS = ['kids', 'transactions', 'redemptions', 'badges'];
+const DEFAULT_BADGES = [
+  { id: 'b1', name: 'بادج النجمة', emoji: '⭐', cost: 50 },
+  { id: 'b2', name: 'بادج الحضور', emoji: '🏅', cost: 100 },
+  { id: 'b3', name: 'بادج البطل', emoji: '🏆', cost: 200 },
+];
+const DEFAULT_REASONS = ['حضور', 'التزام', 'حفظ آية', 'مشاركة', 'سلوك ممتاز', 'مسابقة'];
+
+// ---------- storage: JSON file (local) ----------
+function fileStore(file) {
+  let db = null;
+  const read = () => {
+    if (db) return db;
+    const empty = { kids: [], transactions: [], redemptions: [], badges: structuredClone(DEFAULT_BADGES), reasons: [...DEFAULT_REASONS] };
+    try { db = { ...empty, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; }
+    catch (e) { if (e.code !== 'ENOENT') throw e; db = empty; }
+    return db;
+  };
+  const save = () => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file + '.tmp', JSON.stringify(db, null, 2));
+    fs.renameSync(file + '.tmp', file);
+  };
+  return {
+    async load() { return structuredClone(read()); },
+    async put(col, items) {
+      const d = read();
+      for (const it of items) {
+        const i = d[col].findIndex(x => x.id === it.id);
+        if (i >= 0) d[col][i] = it; else d[col].push(it);
+      }
+      save();
+    },
+    async remove(col, ids) {
+      const d = read();
+      const set = new Set(ids);
+      d[col] = d[col].filter(x => !set.has(x.id));
+      save();
+    },
+    async setReasons(reasons) { read().reasons = reasons; save(); },
+  };
 }
 
-// ---------- storage ----------
-const DEFAULT_DB = {
-  kids: [],
-  transactions: [],
-  redemptions: [],
-  badges: [
-    { id: 'b1', name: 'بادج النجمة', emoji: '⭐', cost: 50 },
-    { id: 'b2', name: 'بادج الحضور', emoji: '🏅', cost: 100 },
-    { id: 'b3', name: 'بادج البطل', emoji: '🏆', cost: 200 },
-  ],
-  reasons: ['حضور', 'التزام', 'حفظ آية', 'مشاركة', 'سلوك ممتاز', 'مسابقة'],
-};
-
-function loadDb() {
-  try {
-    return { ...structuredClone(DEFAULT_DB), ...JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')) };
-  } catch (e) {
-    if (e.code !== 'ENOENT') throw e;
-    return structuredClone(DEFAULT_DB);
+// ---------- storage: Upstash Redis REST (Vercel) ----------
+// Each collection is a Redis hash (id -> JSON), so concurrent writes never overwrite each other.
+function redisStore(url, token, prefix = 'kc:') {
+  const key = c => prefix + c;
+  async function pipeline(cmds) {
+    const res = await fetch(url.replace(/\/$/, '') + '/pipeline', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(cmds),
+    });
+    if (!res.ok) throw new Error(`Redis HTTP ${res.status}: ${await res.text()}`);
+    const out = await res.json();
+    for (const r of out) if (r.error) throw new Error('Redis: ' + r.error);
+    return out.map(r => r.result);
   }
+  const store = {
+    async load(seeded = false) {
+      const res = await pipeline([...COLLECTIONS.map(c => ['HGETALL', key(c)]), ['GET', key('reasons')]]);
+      if (res[COLLECTIONS.length] == null && !seeded) {
+        // First run: seed default badges + reasons (only one instance wins the NX).
+        const [ok] = await pipeline([['SET', key('reasons'), JSON.stringify(DEFAULT_REASONS), 'NX']]);
+        if (ok === 'OK') await store.put('badges', DEFAULT_BADGES);
+        return store.load(true);
+      }
+      const state = { reasons: JSON.parse(res[COLLECTIONS.length] || '[]') };
+      COLLECTIONS.forEach((c, i) => {
+        const flat = res[i] || [];
+        state[c] = [];
+        for (let j = 1; j < flat.length; j += 2) state[c].push(JSON.parse(flat[j]));
+      });
+      return state;
+    },
+    async put(col, items) {
+      if (items.length) await pipeline([['HSET', key(col), ...items.flatMap(it => [it.id, JSON.stringify(it)])]]);
+    },
+    async remove(col, ids) {
+      if (ids.length) await pipeline([['HDEL', key(col), ...ids]]);
+    },
+    async setReasons(reasons) { await pipeline([['SET', key('reasons'), JSON.stringify(reasons)]]); },
+  };
+  return store;
 }
 
-let db = loadDb();
-
-function saveDb() {
-  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-  const tmp = DATA_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
-  fs.renameSync(tmp, DATA_FILE);
+let storeInstance;
+function getStore() {
+  if (storeInstance) return storeInstance;
+  if (REDIS_URL && REDIS_TOKEN) return (storeInstance = redisStore(REDIS_URL, REDIS_TOKEN));
+  if (IS_VERCEL) throw new HttpError(500, 'قاعدة البيانات مش متوصلة — ضيف Upstash Redis من Vercel → Storage');
+  return (storeInstance = fileStore(DATA_FILE));
 }
 
 const newId = () => crypto.randomBytes(6).toString('hex');
 const now = () => new Date().toISOString();
 
 // ---------- computed views ----------
-function kidSummary(kid) {
-  const earned = db.transactions.filter(t => t.kidId === kid.id).reduce((s, t) => s + t.amount, 0);
-  const reds = db.redemptions.filter(r => r.kidId === kid.id);
-  const spent = reds.reduce((s, r) => s + r.cost, 0);
+function kidSummary(kid, s) {
+  const earned = s.transactions.filter(t => t.kidId === kid.id).reduce((sum, t) => sum + t.amount, 0);
+  const reds = s.redemptions.filter(r => r.kidId === kid.id).sort((a, b) => a.date.localeCompare(b.date));
+  const spent = reds.reduce((sum, r) => sum + r.cost, 0);
   return {
     id: kid.id,
     name: kid.name,
@@ -64,21 +128,25 @@ function kidSummary(kid) {
   };
 }
 
-function publicState() {
-  return {
-    kids: db.kids.map(kidSummary),
-    badges: db.badges,
-    reasons: db.reasons,
-  };
+// ---------- http helpers ----------
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
 }
 
-// ---------- http helpers ----------
 function send(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(data));
 }
 
 function readBody(req) {
+  // On Vercel the runtime has already read and parsed the body into req.body.
+  if (IS_VERCEL || req.body !== undefined) {
+    let b;
+    try { b = req.body; } catch { throw new HttpError(400, 'JSON غير صالح'); }
+    if (b == null || b === '') return {};
+    if (typeof b === 'object' && !Buffer.isBuffer(b)) return b;
+    try { return JSON.parse(String(b)); } catch { throw new HttpError(400, 'JSON غير صالح'); }
+  }
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
@@ -96,11 +164,8 @@ function readBody(req) {
   });
 }
 
-class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
-}
-
 function checkPin(req) {
+  if (!SERVANT_PIN) throw new HttpError(500, 'لازم تضيف SERVANT_PIN في Environment Variables');
   const given = Buffer.from(String(req.headers['x-servant-pin'] || ''));
   const real = Buffer.from(SERVANT_PIN);
   if (given.length !== real.length || !crypto.timingSafeEqual(given, real)) {
@@ -110,26 +175,30 @@ function checkPin(req) {
 
 const str = (v, max = 100) => String(v ?? '').trim().slice(0, max);
 
-function findKid(id) {
-  const k = db.kids.find(k => k.id === id);
-  if (!k) throw new HttpError(404, 'الطفل غير موجود');
-  return k;
-}
-
 // ---------- API ----------
-async function handleApi(req, res, url) {
-  const parts = url.pathname.split('/').filter(Boolean); // ['api', ...]
+async function handleApi(req, res, pathname, query) {
+  const parts = pathname.split('/').filter(Boolean); // ['api', ...]
   const method = req.method;
+  const store = getStore();
 
-  if (method === 'GET' && url.pathname === '/api/public') return send(res, 200, publicState());
+  if (method === 'GET' && pathname === '/api/public') {
+    const s = await store.load();
+    return send(res, 200, { kids: s.kids.map(k => kidSummary(k, s)), badges: s.badges, reasons: s.reasons });
+  }
 
   if (parts[1] !== 'admin') throw new HttpError(404, 'غير موجود');
   checkPin(req);
   const body = ['POST', 'PATCH', 'PUT'].includes(method) ? await readBody(req) : {};
   const [, , resource, id] = parts;
 
-  // POST /api/admin/check
   if (resource === 'check' && method === 'POST') return send(res, 200, { ok: true });
+
+  const s = await store.load();
+  const findKid = kidId => {
+    const k = s.kids.find(k => k.id === kidId);
+    if (!k) throw new HttpError(404, 'الطفل غير موجود');
+    return k;
+  };
 
   // ----- kids -----
   if (resource === 'kids') {
@@ -138,23 +207,21 @@ async function handleApi(req, res, url) {
       if (!names.length) throw new HttpError(400, 'اكتب اسم واحد على الأقل');
       const group = str(body.group, 50);
       const added = names.map(name => ({ id: newId(), name, group, createdAt: now() }));
-      db.kids.push(...added);
-      saveDb();
+      await store.put('kids', added);
       return send(res, 200, { added: added.length });
     }
     if (method === 'PATCH' && id) {
       const kid = findKid(id);
       if (body.name !== undefined) { const n = str(body.name); if (n) kid.name = n; }
       if (body.group !== undefined) kid.group = str(body.group, 50);
-      saveDb();
+      await store.put('kids', [kid]);
       return send(res, 200, { ok: true });
     }
     if (method === 'DELETE' && id) {
       findKid(id);
-      db.kids = db.kids.filter(k => k.id !== id);
-      db.transactions = db.transactions.filter(t => t.kidId !== id);
-      db.redemptions = db.redemptions.filter(r => r.kidId !== id);
-      saveDb();
+      await store.remove('transactions', s.transactions.filter(t => t.kidId === id).map(t => t.id));
+      await store.remove('redemptions', s.redemptions.filter(r => r.kidId === id).map(r => r.id));
+      await store.remove('kids', [id]);
       return send(res, 200, { ok: true });
     }
   }
@@ -163,26 +230,24 @@ async function handleApi(req, res, url) {
   if (resource === 'points' && method === 'POST') {
     const amount = Math.trunc(Number(body.amount));
     if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 10000) throw new HttpError(400, 'عدد النقاط غير صالح');
-    const ids = body.kidIds === 'all' ? db.kids.map(k => k.id) : (Array.isArray(body.kidIds) ? body.kidIds : []);
-    const valid = ids.filter(i => db.kids.some(k => k.id === i));
+    const ids = body.kidIds === 'all' ? s.kids.map(k => k.id) : (Array.isArray(body.kidIds) ? body.kidIds : []);
+    const valid = ids.filter(i => s.kids.some(k => k.id === i));
     if (!valid.length) throw new HttpError(400, 'اختار طفل واحد على الأقل');
     const batch = newId();
     const reason = str(body.reason, 80);
     const by = str(body.by, 50);
-    for (const kidId of valid) {
-      db.transactions.push({ id: newId(), batch, kidId, amount, reason, by, date: now() });
-    }
-    saveDb();
+    const date = now();
+    await store.put('transactions', valid.map(kidId => ({ id: newId(), batch, kidId, amount, reason, by, date })));
     return send(res, 200, { count: valid.length });
   }
 
   // ----- history -----
   if (resource === 'history' && method === 'GET') {
-    const kidId = url.searchParams.get('kidId');
-    const names = Object.fromEntries(db.kids.map(k => [k.id, k.name]));
+    const kidId = query.get('kidId');
+    const names = Object.fromEntries(s.kids.map(k => [k.id, k.name]));
     const items = [
-      ...db.transactions.map(t => ({ type: 'points', ...t })),
-      ...db.redemptions.map(r => ({ type: 'badge', ...r, amount: -r.cost, reason: `${r.emoji} ${r.badgeName}` })),
+      ...s.transactions.map(t => ({ type: 'points', ...t })),
+      ...s.redemptions.map(r => ({ type: 'badge', ...r, amount: -r.cost, reason: `${r.emoji} ${r.badgeName}` })),
     ]
       .filter(x => !kidId || x.kidId === kidId)
       .map(x => ({ ...x, kidName: names[x.kidId] || '—' }))
@@ -193,10 +258,8 @@ async function handleApi(req, res, url) {
 
   // DELETE /api/admin/tx/:id  (undo points)
   if (resource === 'tx' && method === 'DELETE' && id) {
-    const before = db.transactions.length;
-    db.transactions = db.transactions.filter(t => t.id !== id);
-    if (db.transactions.length === before) throw new HttpError(404, 'غير موجود');
-    saveDb();
+    if (!s.transactions.some(t => t.id === id)) throw new HttpError(404, 'غير موجود');
+    await store.remove('transactions', [id]);
     return send(res, 200, { ok: true });
   }
 
@@ -204,29 +267,26 @@ async function handleApi(req, res, url) {
   if (resource === 'redeem') {
     if (method === 'POST' && !id) {
       const kid = findKid(body.kidId);
-      const badge = db.badges.find(b => b.id === body.badgeId);
+      const badge = s.badges.find(b => b.id === body.badgeId);
       if (!badge) throw new HttpError(404, 'البادج غير موجود');
-      const { balance } = kidSummary(kid);
+      const { balance } = kidSummary(kid, s);
       if (balance < badge.cost) throw new HttpError(400, `النقاط غير كافية (${balance} من ${badge.cost})`);
-      db.redemptions.push({
+      await store.put('redemptions', [{
         id: newId(), kidId: kid.id, badgeId: badge.id, badgeName: badge.name, emoji: badge.emoji,
         cost: badge.cost, by: str(body.by, 50), date: now(), delivered: false,
-      });
-      saveDb();
+      }]);
       return send(res, 200, { ok: true });
     }
     if (method === 'PATCH' && id) {
-      const r = db.redemptions.find(r => r.id === id);
+      const r = s.redemptions.find(r => r.id === id);
       if (!r) throw new HttpError(404, 'غير موجود');
       r.delivered = !!body.delivered;
-      saveDb();
+      await store.put('redemptions', [r]);
       return send(res, 200, { ok: true });
     }
     if (method === 'DELETE' && id) {
-      const before = db.redemptions.length;
-      db.redemptions = db.redemptions.filter(r => r.id !== id);
-      if (db.redemptions.length === before) throw new HttpError(404, 'غير موجود');
-      saveDb();
+      if (!s.redemptions.some(r => r.id === id)) throw new HttpError(404, 'غير موجود');
+      await store.remove('redemptions', [id]);
       return send(res, 200, { ok: true });
     }
   }
@@ -242,20 +302,17 @@ async function handleApi(req, res, url) {
       return { name, emoji, cost };
     };
     if (method === 'POST' && !id) {
-      db.badges.push({ id: newId(), ...fields() });
-      saveDb();
+      await store.put('badges', [{ id: newId(), ...fields() }]);
       return send(res, 200, { ok: true });
     }
     if (method === 'PATCH' && id) {
-      const b = db.badges.find(b => b.id === id);
+      const b = s.badges.find(b => b.id === id);
       if (!b) throw new HttpError(404, 'غير موجود');
-      Object.assign(b, fields());
-      saveDb();
+      await store.put('badges', [{ ...b, ...fields() }]);
       return send(res, 200, { ok: true });
     }
     if (method === 'DELETE' && id) {
-      db.badges = db.badges.filter(b => b.id !== id);
-      saveDb();
+      await store.remove('badges', [id]);
       return send(res, 200, { ok: true });
     }
   }
@@ -263,26 +320,25 @@ async function handleApi(req, res, url) {
   // ----- quick reasons -----
   if (resource === 'reasons' && method === 'PUT') {
     if (!Array.isArray(body.reasons)) throw new HttpError(400, 'قائمة غير صالحة');
-    db.reasons = body.reasons.map(r => str(r, 40)).filter(Boolean).slice(0, 30);
-    saveDb();
+    await store.setReasons(body.reasons.map(r => str(r, 40)).filter(Boolean).slice(0, 30));
     return send(res, 200, { ok: true });
   }
 
   // ----- backup -----
-  if (resource === 'export' && method === 'GET') return send(res, 200, db);
+  if (resource === 'export' && method === 'GET') return send(res, 200, s);
 
   throw new HttpError(404, 'غير موجود');
 }
 
-// ---------- static files ----------
+// ---------- static files (local only; Vercel serves /public itself) ----------
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json',
 };
 const ROUTES = { '/': 'index.html', '/admin': 'admin.html' };
 
-function serveStatic(req, res, url) {
-  const rel = ROUTES[url.pathname] || decodeURIComponent(url.pathname).replace(/^\/+/, '');
+function serveStatic(req, res, pathname) {
+  const rel = ROUTES[pathname] || decodeURIComponent(pathname).replace(/^\/+/, '');
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
@@ -292,18 +348,29 @@ function serveStatic(req, res, url) {
   });
 }
 
-http.createServer(async (req, res) => {
+async function handler(req, res) {
   const url = new URL(req.url, 'http://x');
+  let pathname = url.pathname;
+  // vercel.json rewrites /api/<path> -> /api/index?__path=<path>
+  if (pathname === '/api/index' && url.searchParams.has('__path')) pathname = '/api/' + url.searchParams.get('__path');
   try {
-    if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
+    if (pathname.startsWith('/api/')) return await handleApi(req, res, pathname, url.searchParams);
     if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed');
-    serveStatic(req, res, url);
+    serveStatic(req, res, pathname);
   } catch (e) {
     if (!(e instanceof HttpError)) console.error(e);
     send(res, e.status || 500, { error: e.status ? e.message : 'حصل خطأ في السيرفر' });
   }
-}).listen(PORT, () => {
-  console.log(`✅ Kids Coins running:`);
-  console.log(`   Kids page:     http://localhost:${PORT}/`);
-  console.log(`   Servants page: http://localhost:${PORT}/admin`);
-});
+}
+
+module.exports = { handler };
+
+if (require.main === module) {
+  if (!process.env.SERVANT_PIN) console.warn('⚠️  SERVANT_PIN not set — using default "1234". Set it before sharing the link!');
+  console.log(`💾 Storage: ${REDIS_URL && REDIS_TOKEN ? 'Upstash Redis' : DATA_FILE}`);
+  http.createServer(handler).listen(PORT, () => {
+    console.log('✅ Kids Coins running:');
+    console.log(`   Kids page:     http://localhost:${PORT}/`);
+    console.log(`   Servants page: http://localhost:${PORT}/admin`);
+  });
+}

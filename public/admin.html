@@ -158,7 +158,7 @@
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json', 'x-servant-pin': pin },
-        body: body ? JSON.stringify(body) : undefined,
+        body: ['POST', 'PATCH', 'PUT'].includes(method) ? JSON.stringify(body || {}) : undefined,
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) { logout(); }

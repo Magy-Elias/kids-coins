@@ -23,10 +23,26 @@ SERVANT_PIN=اختار-رقم-سري node server.js
 | `PORT` | `3000` | البورت |
 | `DATA_FILE` | `./data/db.json` | مكان حفظ البيانات |
 
-## النشر على الإنترنت
+## النشر على Vercel
 
-أي استضافة بتشغّل Node.js وفيها **مساحة تخزين دائمة** (لأن البيانات بتتحفظ في ملف):
-- **Railway** أو **Fly.io** أو **Render** (مع إضافة Disk/Volume، وتخلّي `DATA_FILE` يشاور عليه)
-- أو أي VPS
+على Vercel البيانات بتتحفظ في **Upstash Redis** (مجاني) بدل الملف.
 
-> ⚠️ في الاستضافات المجانية اللي مفيهاش disk دائم البيانات هتتمسح مع كل إعادة تشغيل. نزّل نسخة احتياطية من صفحة الإعدادات بشكل دوري.
+1. Import المشروع من GitHub. الإعدادات بتتقري من `vercel.json` (Application Preset: **Other**).
+2. **Environment Variables**: ضيف `SERVANT_PIN` = الرقم السري للخدام.
+3. Deploy.
+4. من المشروع ← **Storage** ← **Create Database** ← **Upstash for Redis** (Free) ← Connect للمشروع.
+   ده بيضيف `KV_REST_API_URL` و `KV_REST_API_TOKEN` تلقائي.
+5. **Deployments** ← آخر deployment ← **Redeploy** عشان ياخد المتغيرات الجديدة.
+
+| المتغير | الوصف |
+|---|---|
+| `SERVANT_PIN` | الرقم السري للخدام (إجباري على Vercel) |
+| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | بيتضافوا تلقائي من Upstash (أو `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) |
+
+> لو حطيت متغيرات Redis على جهازك كمان، السيرفر المحلي هيستخدم نفس قاعدة البيانات.
+
+## استضافة تانية
+
+أي استضافة Node.js فيها مساحة تخزين دائمة (Railway / Fly.io / Render مع Disk / VPS) — شغّل `node server.js` وخلّي `DATA_FILE` على الـ disk، أو استخدم متغيرات Redis.
+
+> نزّل نسخة احتياطية من صفحة الإعدادات بشكل دوري.
