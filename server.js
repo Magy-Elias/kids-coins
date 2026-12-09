@@ -1,4 +1,4 @@
-// Kids Coins — نظام نقاط الأولاد
+// Kids Coins — points & badges for kids
 // Zero-dependency Node.js app.
 //  - Locally: `node server.js` stores data in a JSON file.
 //  - On Vercel: api/index.js uses the exported handler; data is stored in Upstash Redis.
@@ -17,11 +17,11 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 
 const COLLECTIONS = ['kids', 'transactions', 'redemptions', 'badges'];
 const DEFAULT_BADGES = [
-  { id: 'b1', name: 'بادج النجمة', emoji: '⭐', cost: 50 },
-  { id: 'b2', name: 'بادج الحضور', emoji: '🏅', cost: 100 },
-  { id: 'b3', name: 'بادج البطل', emoji: '🏆', cost: 200 },
+  { id: 'b1', name: 'Star Badge', emoji: '⭐', cost: 50 },
+  { id: 'b2', name: 'Attendance Badge', emoji: '🏅', cost: 100 },
+  { id: 'b3', name: 'Champion Badge', emoji: '🏆', cost: 200 },
 ];
-const DEFAULT_REASONS = ['حضور', 'التزام', 'حفظ آية', 'مشاركة', 'سلوك ممتاز', 'مسابقة'];
+const DEFAULT_REASONS = ['Attendance', 'Commitment', 'Memory verse', 'Participation', 'Great behavior', 'Competition'];
 
 // ---------- storage: JSON file (local) ----------
 function fileStore(file) {
@@ -105,7 +105,7 @@ let storeInstance;
 function getStore() {
   if (storeInstance) return storeInstance;
   if (REDIS_URL && REDIS_TOKEN) return (storeInstance = redisStore(REDIS_URL, REDIS_TOKEN));
-  if (IS_VERCEL) throw new HttpError(500, 'قاعدة البيانات مش متوصلة — ضيف Upstash Redis من Vercel → Storage');
+  if (IS_VERCEL) throw new HttpError(500, 'Database not connected — add Upstash Redis in Vercel → Storage, then redeploy');
   return (storeInstance = fileStore(DATA_FILE));
 }
 
@@ -142,34 +142,34 @@ function readBody(req) {
   // On Vercel the runtime has already read and parsed the body into req.body.
   if (IS_VERCEL || req.body !== undefined) {
     let b;
-    try { b = req.body; } catch { throw new HttpError(400, 'JSON غير صالح'); }
+    try { b = req.body; } catch { throw new HttpError(400, 'Invalid JSON'); }
     if (b == null || b === '') return {};
     if (typeof b === 'object' && !Buffer.isBuffer(b)) return b;
-    try { return JSON.parse(String(b)); } catch { throw new HttpError(400, 'JSON غير صالح'); }
+    try { return JSON.parse(String(b)); } catch { throw new HttpError(400, 'Invalid JSON'); }
   }
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', c => {
       size += c.length;
-      if (size > 1_000_000) { reject(new HttpError(413, 'الطلب كبير جدًا')); req.destroy(); return; }
+      if (size > 1_000_000) { reject(new HttpError(413, 'Request too large')); req.destroy(); return; }
       chunks.push(c);
     });
     req.on('end', () => {
       if (!chunks.length) return resolve({});
       try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
-      catch { reject(new HttpError(400, 'JSON غير صالح')); }
+      catch { reject(new HttpError(400, 'Invalid JSON')); }
     });
     req.on('error', reject);
   });
 }
 
 function checkPin(req) {
-  if (!SERVANT_PIN) throw new HttpError(500, 'لازم تضيف SERVANT_PIN في Environment Variables');
+  if (!SERVANT_PIN) throw new HttpError(500, 'SERVANT_PIN is not set — add it in Environment Variables');
   const given = Buffer.from(String(req.headers['x-servant-pin'] || ''));
   const real = Buffer.from(SERVANT_PIN);
   if (given.length !== real.length || !crypto.timingSafeEqual(given, real)) {
-    throw new HttpError(401, 'الرقم السري غير صحيح');
+    throw new HttpError(401, 'Wrong PIN');
   }
 }
 
@@ -186,7 +186,7 @@ async function handleApi(req, res, pathname, query) {
     return send(res, 200, { kids: s.kids.map(k => kidSummary(k, s)), badges: s.badges, reasons: s.reasons });
   }
 
-  if (parts[1] !== 'admin') throw new HttpError(404, 'غير موجود');
+  if (parts[1] !== 'admin') throw new HttpError(404, 'Not found');
   checkPin(req);
   const body = ['POST', 'PATCH', 'PUT'].includes(method) ? await readBody(req) : {};
   const [, , resource, id] = parts;
@@ -196,7 +196,7 @@ async function handleApi(req, res, pathname, query) {
   const s = await store.load();
   const findKid = kidId => {
     const k = s.kids.find(k => k.id === kidId);
-    if (!k) throw new HttpError(404, 'الطفل غير موجود');
+    if (!k) throw new HttpError(404, 'Kid not found');
     return k;
   };
 
@@ -204,7 +204,7 @@ async function handleApi(req, res, pathname, query) {
   if (resource === 'kids') {
     if (method === 'POST' && !id) {
       const names = (Array.isArray(body.names) ? body.names : [body.name]).map(n => str(n)).filter(Boolean);
-      if (!names.length) throw new HttpError(400, 'اكتب اسم واحد على الأقل');
+      if (!names.length) throw new HttpError(400, 'Enter at least one name');
       const group = str(body.group, 50);
       const added = names.map(name => ({ id: newId(), name, group, createdAt: now() }));
       await store.put('kids', added);
@@ -229,10 +229,10 @@ async function handleApi(req, res, pathname, query) {
   // ----- points -----
   if (resource === 'points' && method === 'POST') {
     const amount = Math.trunc(Number(body.amount));
-    if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 10000) throw new HttpError(400, 'عدد النقاط غير صالح');
+    if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 10000) throw new HttpError(400, 'Invalid number of coins');
     const ids = body.kidIds === 'all' ? s.kids.map(k => k.id) : (Array.isArray(body.kidIds) ? body.kidIds : []);
     const valid = ids.filter(i => s.kids.some(k => k.id === i));
-    if (!valid.length) throw new HttpError(400, 'اختار طفل واحد على الأقل');
+    if (!valid.length) throw new HttpError(400, 'Select at least one kid');
     const batch = newId();
     const reason = str(body.reason, 80);
     const by = str(body.by, 50);
@@ -258,7 +258,7 @@ async function handleApi(req, res, pathname, query) {
 
   // DELETE /api/admin/tx/:id  (undo points)
   if (resource === 'tx' && method === 'DELETE' && id) {
-    if (!s.transactions.some(t => t.id === id)) throw new HttpError(404, 'غير موجود');
+    if (!s.transactions.some(t => t.id === id)) throw new HttpError(404, 'Not found');
     await store.remove('transactions', [id]);
     return send(res, 200, { ok: true });
   }
@@ -268,9 +268,9 @@ async function handleApi(req, res, pathname, query) {
     if (method === 'POST' && !id) {
       const kid = findKid(body.kidId);
       const badge = s.badges.find(b => b.id === body.badgeId);
-      if (!badge) throw new HttpError(404, 'البادج غير موجود');
+      if (!badge) throw new HttpError(404, 'Badge not found');
       const { balance } = kidSummary(kid, s);
-      if (balance < badge.cost) throw new HttpError(400, `النقاط غير كافية (${balance} من ${badge.cost})`);
+      if (balance < badge.cost) throw new HttpError(400, `Not enough coins (${balance} of ${badge.cost})`);
       await store.put('redemptions', [{
         id: newId(), kidId: kid.id, badgeId: badge.id, badgeName: badge.name, emoji: badge.emoji,
         cost: badge.cost, by: str(body.by, 50), date: now(), delivered: false,
@@ -279,13 +279,13 @@ async function handleApi(req, res, pathname, query) {
     }
     if (method === 'PATCH' && id) {
       const r = s.redemptions.find(r => r.id === id);
-      if (!r) throw new HttpError(404, 'غير موجود');
+      if (!r) throw new HttpError(404, 'Not found');
       r.delivered = !!body.delivered;
       await store.put('redemptions', [r]);
       return send(res, 200, { ok: true });
     }
     if (method === 'DELETE' && id) {
-      if (!s.redemptions.some(r => r.id === id)) throw new HttpError(404, 'غير موجود');
+      if (!s.redemptions.some(r => r.id === id)) throw new HttpError(404, 'Not found');
       await store.remove('redemptions', [id]);
       return send(res, 200, { ok: true });
     }
@@ -297,8 +297,8 @@ async function handleApi(req, res, pathname, query) {
       const name = str(body.name, 50);
       const emoji = str(body.emoji, 8) || '🏅';
       const cost = Math.trunc(Number(body.cost));
-      if (!name) throw new HttpError(400, 'اكتب اسم البادج');
-      if (!(cost > 0)) throw new HttpError(400, 'سعر البادج لازم يكون أكبر من صفر');
+      if (!name) throw new HttpError(400, 'Enter a badge name');
+      if (!(cost > 0)) throw new HttpError(400, 'Badge cost must be greater than zero');
       return { name, emoji, cost };
     };
     if (method === 'POST' && !id) {
@@ -307,7 +307,7 @@ async function handleApi(req, res, pathname, query) {
     }
     if (method === 'PATCH' && id) {
       const b = s.badges.find(b => b.id === id);
-      if (!b) throw new HttpError(404, 'غير موجود');
+      if (!b) throw new HttpError(404, 'Not found');
       await store.put('badges', [{ ...b, ...fields() }]);
       return send(res, 200, { ok: true });
     }
@@ -319,7 +319,7 @@ async function handleApi(req, res, pathname, query) {
 
   // ----- quick reasons -----
   if (resource === 'reasons' && method === 'PUT') {
-    if (!Array.isArray(body.reasons)) throw new HttpError(400, 'قائمة غير صالحة');
+    if (!Array.isArray(body.reasons)) throw new HttpError(400, 'Invalid list');
     await store.setReasons(body.reasons.map(r => str(r, 40)).filter(Boolean).slice(0, 30));
     return send(res, 200, { ok: true });
   }
@@ -327,7 +327,7 @@ async function handleApi(req, res, pathname, query) {
   // ----- backup -----
   if (resource === 'export' && method === 'GET') return send(res, 200, s);
 
-  throw new HttpError(404, 'غير موجود');
+  throw new HttpError(404, 'Not found');
 }
 
 // ---------- static files (local only; Vercel serves /public itself) ----------
@@ -359,7 +359,7 @@ async function handler(req, res) {
     serveStatic(req, res, pathname);
   } catch (e) {
     if (!(e instanceof HttpError)) console.error(e);
-    send(res, e.status || 500, { error: e.status ? e.message : 'حصل خطأ في السيرفر' });
+    send(res, e.status || 500, { error: e.status ? e.message : 'Server error' });
   }
 }
 

@@ -1,48 +1,48 @@
-# 🪙 Kids Coins — نظام نقاط الأولاد
+# 🪙 Kids Coins
 
-موقع بسيط لتسجيل نقاط الأولاد (حضور، التزام، …) وتبديلها ببادجات.
+A simple website for giving kids coins (attendance, commitment, …) and swapping them for badges.
 
-- **رابط الأولاد** `/` — كل طفل يختار اسمه ويشوف نقاطه، البادجات بتاعته، وفاضله قد إيه على البادج الجاي، والترتيب.
-- **رابط الخدام** `/admin` — محمي برقم سري: إضافة نقاط لطفل أو لمجموعة أو للكل، تبديل النقاط ببادج، تعليم إن البادج الحقيقي اتسلّم، إدارة الأولاد والبادجات، سجل العمليات مع التراجع، ونسخة احتياطية.
+- **Kids' page** `/` — each kid picks their name and sees their coins, their badges, how far they are from the next badge, and the leaderboard.
+- **Servants' page** `/admin` — protected by a PIN: give coins to one kid, a group, or everyone; swap coins for a badge; mark the physical badge as handed out; manage kids and badge types; view history with undo; download a backup.
 
-## التشغيل
+## Run locally
 
-يحتاج Node.js 18 أو أحدث، ومفيش أي مكتبات تانية محتاجة تتسطّب.
+Requires Node.js 18+. No packages to install.
 
 ```bash
-SERVANT_PIN=اختار-رقم-سري node server.js
+SERVANT_PIN=your-pin node server.js
 ```
 
-بعدها افتح:
-- http://localhost:3000 ← الأولاد
-- http://localhost:3000/admin ← الخدام
+Then open:
+- http://localhost:3000 → kids
+- http://localhost:3000/admin → servants
 
-| المتغير | الافتراضي | الوصف |
+| Variable | Default | Description |
 |---|---|---|
-| `SERVANT_PIN` | `1234` | الرقم السري للخدام — **غيّره!** |
-| `PORT` | `3000` | البورت |
-| `DATA_FILE` | `./data/db.json` | مكان حفظ البيانات |
+| `SERVANT_PIN` | `1234` (local only) | Servants' PIN — **change it!** |
+| `PORT` | `3000` | Port |
+| `DATA_FILE` | `./data/db.json` | Where data is stored locally |
 
-## النشر على Vercel
+## Deploy on Vercel
 
-على Vercel البيانات بتتحفظ في **Upstash Redis** (مجاني) بدل الملف.
+On Vercel, data is stored in **Upstash Redis** (free) instead of a file.
 
-1. Import المشروع من GitHub. الإعدادات بتتقري من `vercel.json` (Application Preset: **Other**).
-2. **Environment Variables**: ضيف `SERVANT_PIN` = الرقم السري للخدام.
+1. Import the project from GitHub. Settings come from `vercel.json` (Application Preset: **Other**).
+2. **Environment Variables**: add `SERVANT_PIN`.
 3. Deploy.
-4. من المشروع ← **Storage** ← **Create Database** ← **Upstash for Redis** (Free) ← Connect للمشروع.
-   ده بيضيف `KV_REST_API_URL` و `KV_REST_API_TOKEN` تلقائي.
-5. **Deployments** ← آخر deployment ← **Redeploy** عشان ياخد المتغيرات الجديدة.
+4. In the project: **Storage** → **Create Database** → **Upstash for Redis** (Free) → connect it to the project.
+   This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` automatically.
+5. **Deployments** → latest deployment → **Redeploy** so it picks up the new variables.
 
-| المتغير | الوصف |
+| Variable | Description |
 |---|---|
-| `SERVANT_PIN` | الرقم السري للخدام (إجباري على Vercel) |
-| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | بيتضافوا تلقائي من Upstash (أو `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) |
+| `SERVANT_PIN` | Servants' PIN (required on Vercel) |
+| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | Added automatically by Upstash (or `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) |
 
-> لو حطيت متغيرات Redis على جهازك كمان، السيرفر المحلي هيستخدم نفس قاعدة البيانات.
+> If you set the Redis variables locally too, your local server will use the same database.
 
-## استضافة تانية
+## Other hosting
 
-أي استضافة Node.js فيها مساحة تخزين دائمة (Railway / Fly.io / Render مع Disk / VPS) — شغّل `node server.js` وخلّي `DATA_FILE` على الـ disk، أو استخدم متغيرات Redis.
+Any Node.js host with persistent storage (Railway / Fly.io / Render with a disk / a VPS): run `node server.js` and point `DATA_FILE` at the disk, or use the Redis variables.
 
-> نزّل نسخة احتياطية من صفحة الإعدادات بشكل دوري.
+> Download a backup from the Settings tab regularly.

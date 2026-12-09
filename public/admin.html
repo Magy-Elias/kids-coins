@@ -1,60 +1,60 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>صفحة الخدام 🔐</title>
+  <title>Servants 🔐</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
   <header class="top">
-    <h1>🔐 صفحة الخدام</h1>
-    <p>إضافة نقاط وتبديل بادجات</p>
+    <h1>🔐 Servants</h1>
+    <p>Give coins and swap them for badges</p>
   </header>
 
   <main class="wrap lift">
     <!-- Login -->
     <div id="login" class="card">
-      <h2>تسجيل الدخول</h2>
+      <h2>Log in</h2>
       <div class="row" style="flex-direction:column;align-items:stretch">
-        <input id="loginName" placeholder="اسمك (الخادم)" />
-        <input id="loginPin" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="الرقم السري" />
-        <button id="loginBtn">دخول</button>
+        <input id="loginName" placeholder="Your name (servant)" />
+        <input id="loginPin" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="PIN" />
+        <button id="loginBtn">Log in</button>
       </div>
     </div>
 
     <div id="app" class="hidden">
       <div class="tabs">
-        <button data-tab="points" class="active">🪙 نقاط</button>
-        <button data-tab="redeem">🎖️ بادجات</button>
-        <button data-tab="kids">👦 الأولاد</button>
-        <button data-tab="history">📜 السجل</button>
-        <button data-tab="settings">⚙️ إعدادات</button>
+        <button data-tab="points" class="active">🪙 Coins</button>
+        <button data-tab="redeem">🎖️ Badges</button>
+        <button data-tab="kids">👦 Kids</button>
+        <button data-tab="history">📜 History</button>
+        <button data-tab="settings">⚙️ Settings</button>
       </div>
 
       <!-- Points -->
       <section id="tab-points">
         <div class="card">
-          <h2>إضافة نقاط</h2>
+          <h2>Give coins</h2>
           <div class="row" style="margin-bottom:8px">
-            <input id="pSearch" class="grow" placeholder="🔎 بحث بالاسم" />
+            <input id="pSearch" class="grow" placeholder="🔎 Search by name" />
             <select id="pGroup" class="grow"></select>
           </div>
           <div class="row" style="margin-bottom:6px">
-            <button class="ghost small" id="selAll">اختار الكل الظاهر</button>
-            <button class="ghost small" id="selNone">إلغاء الاختيار</button>
+            <button class="ghost small" id="selAll">Select all shown</button>
+            <button class="ghost small" id="selNone">Clear selection</button>
             <span class="muted" id="selCount"></span>
           </div>
           <ul id="pList" class="list"></ul>
 
           <div class="sticky-bar">
-            <div class="muted" style="font-size:.85rem;margin-bottom:4px">السبب</div>
+            <div class="muted" style="font-size:.85rem;margin-bottom:4px">Reason</div>
             <div id="reasonChips" class="chips" style="margin-bottom:8px"></div>
-            <div class="muted" style="font-size:.85rem;margin-bottom:4px">عدد النقاط</div>
+            <div class="muted" style="font-size:.85rem;margin-bottom:4px">Coins</div>
             <div class="chips" id="amountChips" style="margin-bottom:8px"></div>
             <div class="row">
-              <input id="amount" type="number" class="grow" placeholder="عدد مخصص (ممكن سالب للخصم)" />
-              <button id="givePoints">➕ إضافة</button>
+              <input id="amount" type="number" class="grow" placeholder="Custom amount (negative to deduct)" />
+              <button id="givePoints">➕ Give</button>
             </div>
           </div>
         </div>
@@ -63,16 +63,16 @@
       <!-- Redeem -->
       <section id="tab-redeem" class="hidden">
         <div class="card">
-          <h2>تبديل نقاط ببادج</h2>
+          <h2>Swap coins for a badge</h2>
           <select id="rKid" style="margin-bottom:8px"></select>
           <div id="rInfo" class="muted" style="margin-bottom:8px"></div>
           <div id="rBadges" class="badge-grid"></div>
         </div>
         <div class="card">
-          <h2>البادجات اللي اتبدلت</h2>
+          <h2>Badges given</h2>
           <div class="chips" style="margin-bottom:8px">
-            <span class="chip active" data-rf="pending">لسه ما اتسلمتش</span>
-            <span class="chip" data-rf="all">الكل</span>
+            <span class="chip active" data-rf="pending">Not handed out yet</span>
+            <span class="chip" data-rf="all">All</span>
           </div>
           <ul id="rList" class="list"></ul>
         </div>
@@ -81,17 +81,17 @@
       <!-- Kids -->
       <section id="tab-kids" class="hidden">
         <div class="card">
-          <h2>إضافة أولاد</h2>
-          <textarea id="newNames" rows="4" placeholder="اكتب كل اسم في سطر"></textarea>
+          <h2>Add kids</h2>
+          <textarea id="newNames" rows="4" placeholder="One name per line"></textarea>
           <div class="row" style="margin-top:8px">
-            <input id="newGroup" class="grow" placeholder="المجموعة / الفصل (اختياري)" list="groupsList" />
+            <input id="newGroup" class="grow" placeholder="Group / class (optional)" list="groupsList" />
             <datalist id="groupsList"></datalist>
-            <button id="addKids">إضافة</button>
+            <button id="addKids">Add</button>
           </div>
         </div>
         <div class="card">
-          <h2>كل الأولاد (<span id="kidCount">0</span>)</h2>
-          <input id="kSearch" placeholder="🔎 بحث" style="margin-bottom:8px" />
+          <h2>All kids (<span id="kidCount">0</span>)</h2>
+          <input id="kSearch" placeholder="🔎 Search" style="margin-bottom:8px" />
           <ul id="kList" class="list"></ul>
         </div>
       </section>
@@ -99,7 +99,7 @@
       <!-- History -->
       <section id="tab-history" class="hidden">
         <div class="card">
-          <h2>آخر العمليات</h2>
+          <h2>Recent activity</h2>
           <select id="hKid" style="margin-bottom:8px"></select>
           <ul id="hList" class="list"></ul>
         </div>
@@ -108,26 +108,26 @@
       <!-- Settings -->
       <section id="tab-settings" class="hidden">
         <div class="card">
-          <h2>أنواع البادجات</h2>
+          <h2>Badge types</h2>
           <ul id="bList" class="list"></ul>
           <div class="row" style="margin-top:8px">
             <input id="bEmoji" placeholder="🏅" style="width:64px" />
-            <input id="bName" class="grow" placeholder="اسم البادج" />
-            <input id="bCost" type="number" placeholder="السعر" style="width:96px" />
-            <button id="addBadge">إضافة</button>
+            <input id="bName" class="grow" placeholder="Badge name" />
+            <input id="bCost" type="number" placeholder="Cost" style="width:96px" />
+            <button id="addBadge">Add</button>
           </div>
         </div>
         <div class="card">
-          <h2>أسباب سريعة</h2>
-          <textarea id="reasonsText" rows="5" placeholder="كل سبب في سطر"></textarea>
-          <button id="saveReasons" style="margin-top:8px">حفظ</button>
+          <h2>Quick reasons</h2>
+          <textarea id="reasonsText" rows="5" placeholder="One reason per line"></textarea>
+          <button id="saveReasons" style="margin-top:8px">Save</button>
         </div>
         <div class="card">
-          <h2>روابط</h2>
-          <p>رابط الأولاد: <a id="kidsLink" target="_blank"></a></p>
+          <h2>Links</h2>
+          <p>Kids' link: <a id="kidsLink" target="_blank"></a></p>
           <div class="row">
-            <button class="ghost" id="exportBtn">⬇️ تحميل نسخة احتياطية</button>
-            <button class="danger" id="logout">خروج</button>
+            <button class="ghost" id="exportBtn">⬇️ Download backup</button>
+            <button class="danger" id="logout">Log out</button>
           </div>
         </div>
       </section>
@@ -137,7 +137,9 @@
   <script>
     const $ = s => document.querySelector(s);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const fmtDate = d => new Date(d).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' });
+    const fmtDate = d => new Date(d).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+    const has = (name, q) => name.toLowerCase().includes(q.toLowerCase());
+    const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
     let pin = localStorage.getItem('servantPin') || '';
     let me = localStorage.getItem('servantName') || '';
@@ -162,7 +164,7 @@
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) { logout(); }
-      if (!res.ok) throw new Error(data.error || 'حصل خطأ');
+      if (!res.ok) throw new Error(data.error || 'Something went wrong');
       return data;
     }
 
@@ -188,7 +190,7 @@
     $('#loginBtn').onclick = () => {
       me = $('#loginName').value.trim();
       pin = $('#loginPin').value.trim();
-      if (!me) return toast('اكتب اسمك', true);
+      if (!me) return toast('Enter your name', true);
       localStorage.setItem('servantName', me);
       localStorage.setItem('servantPin', pin);
       tryLogin();
@@ -208,20 +210,20 @@
       if (b.dataset.tab === 'history') loadHistory();
     });
 
-    const byName = (a, b) => a.name.localeCompare(b.name, 'ar');
+    const byName = (a, b) => a.name.localeCompare(b.name);
     const groups = () => [...new Set(state.kids.map(k => k.group).filter(Boolean))].sort();
     const kidOptions = (placeholder) => `<option value="">${placeholder}</option>` +
       [...state.kids].sort(byName).map(k => `<option value="${k.id}">${esc(k.name)}${k.group ? ' — ' + esc(k.group) : ''}</option>`).join('');
 
-    // ---------- points tab ----------
+    // ---------- coins tab ----------
     function visibleKids() {
       const q = $('#pSearch').value.trim();
       const g = $('#pGroup').value;
-      return [...state.kids].sort(byName).filter(k => (!q || k.name.includes(q)) && (!g || k.group === g));
+      return [...state.kids].sort(byName).filter(k => (!q || has(k.name, q)) && (!g || k.group === g));
     }
     function renderPoints() {
       const g = $('#pGroup').value;
-      $('#pGroup').innerHTML = '<option value="">كل المجموعات</option>' + groups().map(x => `<option ${x === g ? 'selected' : ''}>${esc(x)}</option>`).join('');
+      $('#pGroup').innerHTML = '<option value="">All groups</option>' + groups().map(x => `<option ${x === g ? 'selected' : ''}>${esc(x)}</option>`).join('');
       for (const id of selected) if (!state.kids.some(k => k.id === id)) selected.delete(id);
       const kids = visibleKids();
       $('#pList').innerHTML = kids.map(k => `
@@ -230,13 +232,13 @@
           <span class="name">${esc(k.name)}${k.group ? `<div class="sub">${esc(k.group)}</div>` : ''}</span>
           <span class="muted">${k.badges.map(b => esc(b.emoji)).join('')}</span>
           <span class="coins">${k.balance} 🪙</span>
-        </li>`).join('') || '<li class="muted">مفيش أولاد — ضيفهم من تبويب "الأولاد"</li>';
+        </li>`).join('') || '<li class="muted">No kids yet — add them in the "Kids" tab</li>';
       $('#pList').querySelectorAll('li[data-id]').forEach(li => li.onclick = () => {
         const id = li.dataset.id;
         selected.has(id) ? selected.delete(id) : selected.add(id);
         renderPoints();
       });
-      $('#selCount').textContent = selected.size ? `${selected.size} مختار` : '';
+      $('#selCount').textContent = selected.size ? `${selected.size} selected` : '';
       $('#reasonChips').innerHTML = state.reasons.map(r => `<span class="chip ${r === reason ? 'active' : ''}">${esc(r)}</span>`).join('');
       $('#reasonChips').querySelectorAll('.chip').forEach((c, i) => c.onclick = () => {
         reason = reason === state.reasons[i] ? '' : state.reasons[i];
@@ -255,37 +257,37 @@
     $('#selNone').onclick = () => { selected.clear(); renderPoints(); };
     $('#givePoints').onclick = async () => {
       const amount = Number($('#amount').value);
-      if (!selected.size) return toast('اختار طفل واحد على الأقل', true);
-      if (!amount) return toast('اختار عدد النقاط', true);
+      if (!selected.size) return toast('Select at least one kid', true);
+      if (!amount) return toast('Choose how many coins', true);
       const btn = $('#givePoints'); btn.disabled = true;
       try {
         const r = await api('POST', '/api/admin/points', { kidIds: [...selected], amount, reason, by: me });
-        toast(`✅ ${amount > 0 ? '+' : ''}${amount} نقطة لـ ${r.count} ${r.count === 1 ? 'طفل' : 'أطفال'}`);
+        toast(`✅ ${amount > 0 ? '+' : ''}${amount} coins to ${plural(r.count, 'kid', 'kids')}`);
         selected.clear();
         await load();
       } catch (e) { toast(e.message, true); }
       btn.disabled = false;
     };
 
-    // ---------- redeem tab ----------
+    // ---------- badges tab ----------
     function renderRedeem() {
       const cur = $('#rKid').value;
-      $('#rKid').innerHTML = kidOptions('اختار الطفل...');
+      $('#rKid').innerHTML = kidOptions('Choose a kid...');
       $('#rKid').value = cur;
       const kid = state.kids.find(k => k.id === $('#rKid').value);
-      $('#rInfo').innerHTML = kid ? `رصيد ${esc(kid.name)}: <span class="coins">${kid.balance} 🪙</span>` : '';
+      $('#rInfo').innerHTML = kid ? `${esc(kid.name)}'s balance: <span class="coins">${kid.balance} 🪙</span>` : '';
       $('#rBadges').innerHTML = kid ? [...state.badges].sort((a, b) => a.cost - b.cost).map(b => `
         <div class="badge-tile ${kid.balance < b.cost ? 'locked' : ''}">
           <div class="e">${esc(b.emoji)}</div><div class="n">${esc(b.name)}</div>
           <div class="coins">${b.cost} 🪙</div>
-          <button class="small" data-b="${b.id}" ${kid.balance < b.cost ? 'disabled' : ''} style="margin-top:6px">بدّل</button>
+          <button class="small" data-b="${b.id}" ${kid.balance < b.cost ? 'disabled' : ''} style="margin-top:6px">Swap</button>
         </div>`).join('') : '';
       $('#rBadges').querySelectorAll('button[data-b]').forEach(btn => btn.onclick = async () => {
         const b = state.badges.find(x => x.id === btn.dataset.b);
-        if (!confirm(`تبديل ${b.cost} نقطة بـ ${b.emoji} ${b.name} لـ ${kid.name}؟`)) return;
+        if (!confirm(`Swap ${b.cost} coins for ${b.emoji} ${b.name} for ${kid.name}?`)) return;
         try {
           await api('POST', '/api/admin/redeem', { kidId: kid.id, badgeId: b.id, by: me });
-          toast(`🎉 ${kid.name} أخد ${b.emoji} ${b.name}`);
+          toast(`🎉 ${kid.name} got ${b.emoji} ${b.name}`);
           await load();
         } catch (e) { toast(e.message, true); }
       });
@@ -297,16 +299,16 @@
         <li>
           <span style="font-size:1.6rem">${esc(r.emoji)}</span>
           <span class="name">${esc(r.kidName)}<div class="sub">${esc(r.name)} — ${fmtDate(r.date)}</div></span>
-          <label class="row" style="gap:4px;font-size:.85rem"><input type="checkbox" data-d="${r.id}" ${r.delivered ? 'checked' : ''}/> اتسلّم</label>
-          <button class="danger small" data-del="${r.id}" title="إلغاء ورجوع النقاط">↩︎</button>
-        </li>`).join('') || '<li class="muted">مفيش</li>';
+          <label class="row" style="gap:4px;font-size:.85rem"><input type="checkbox" data-d="${r.id}" ${r.delivered ? 'checked' : ''}/> Handed out</label>
+          <button class="danger small" data-del="${r.id}" title="Cancel and refund coins">↩︎</button>
+        </li>`).join('') || '<li class="muted">None</li>';
       $('#rList').querySelectorAll('[data-d]').forEach(cb => cb.onchange = async () => {
         try { await api('PATCH', '/api/admin/redeem/' + cb.dataset.d, { delivered: cb.checked }); await load(); }
         catch (e) { toast(e.message, true); }
       });
       $('#rList').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-        if (!confirm('إلغاء البادج ده ورجوع النقاط للطفل؟')) return;
-        try { await api('DELETE', '/api/admin/redeem/' + b.dataset.del); toast('اتلغى ورجعت النقاط'); await load(); }
+        if (!confirm('Cancel this badge and give the coins back?')) return;
+        try { await api('DELETE', '/api/admin/redeem/' + b.dataset.del); toast('Cancelled — coins refunded'); await load(); }
         catch (e) { toast(e.message, true); }
       });
     }
@@ -322,36 +324,36 @@
       $('#kidCount').textContent = state.kids.length;
       $('#groupsList').innerHTML = groups().map(g => `<option value="${esc(g)}">`).join('');
       const q = $('#kSearch').value.trim();
-      $('#kList').innerHTML = [...state.kids].sort(byName).filter(k => !q || k.name.includes(q)).map(k => `
+      $('#kList').innerHTML = [...state.kids].sort(byName).filter(k => !q || has(k.name, q)).map(k => `
         <li>
           <span class="name">${esc(k.name)}<div class="sub">${esc(k.group) || '—'} · ${k.balance} 🪙 · ${k.badges.length} 🎖️</div></span>
-          <button class="ghost small" data-link="${k.id}" title="نسخ رابط الطفل">🔗</button>
-          <button class="ghost small" data-edit="${k.id}">✏️</button>
-          <button class="danger small" data-rm="${k.id}">🗑️</button>
-        </li>`).join('') || '<li class="muted">مفيش</li>';
+          <button class="ghost small" data-link="${k.id}" title="Copy kid's personal link">🔗</button>
+          <button class="ghost small" data-edit="${k.id}" title="Edit">✏️</button>
+          <button class="danger small" data-rm="${k.id}" title="Delete">🗑️</button>
+        </li>`).join('') || '<li class="muted">None</li>';
       $('#kList').querySelectorAll('[data-link]').forEach(b => b.onclick = async () => {
         const url = `${location.origin}/?kid=${b.dataset.link}`;
-        try { await navigator.clipboard.writeText(url); toast('🔗 اتنسخ الرابط'); } catch { prompt('رابط الطفل:', url); }
+        try { await navigator.clipboard.writeText(url); toast('🔗 Link copied'); } catch { prompt("Kid's link:", url); }
       });
       $('#kList').querySelectorAll('[data-edit]').forEach(b => b.onclick = async () => {
         const k = state.kids.find(x => x.id === b.dataset.edit);
-        const name = prompt('الاسم:', k.name); if (name === null) return;
-        const group = prompt('المجموعة:', k.group); if (group === null) return;
+        const name = prompt('Name:', k.name); if (name === null) return;
+        const group = prompt('Group:', k.group); if (group === null) return;
         try { await api('PATCH', '/api/admin/kids/' + k.id, { name, group }); await load(); } catch (e) { toast(e.message, true); }
       });
       $('#kList').querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
         const k = state.kids.find(x => x.id === b.dataset.rm);
-        if (!confirm(`مسح ${k.name} وكل نقاطه؟ مينفعش ترجع!`)) return;
-        try { await api('DELETE', '/api/admin/kids/' + k.id); toast('اتمسح'); await load(); } catch (e) { toast(e.message, true); }
+        if (!confirm(`Delete ${k.name} and all their coins? This can't be undone!`)) return;
+        try { await api('DELETE', '/api/admin/kids/' + k.id); toast('Deleted'); await load(); } catch (e) { toast(e.message, true); }
       });
     }
     $('#kSearch').oninput = renderKids;
     $('#addKids').onclick = async () => {
       const names = $('#newNames').value.split('\n').map(s => s.trim()).filter(Boolean);
-      if (!names.length) return toast('اكتب اسم واحد على الأقل', true);
+      if (!names.length) return toast('Enter at least one name', true);
       try {
         const r = await api('POST', '/api/admin/kids', { names, group: $('#newGroup').value });
-        toast(`✅ اتضاف ${r.added}`);
+        toast(`✅ Added ${plural(r.added, 'kid', 'kids')}`);
         $('#newNames').value = '';
         await load();
       } catch (e) { toast(e.message, true); }
@@ -360,7 +362,7 @@
     // ---------- history tab ----------
     function renderHistoryFilter() {
       const cur = $('#hKid').value;
-      $('#hKid').innerHTML = kidOptions('كل الأولاد');
+      $('#hKid').innerHTML = kidOptions('All kids');
       $('#hKid').value = cur;
     }
     async function loadHistory() {
@@ -371,11 +373,11 @@
           <li>
             <span class="${x.amount >= 0 ? 'pos' : 'neg'}" style="min-width:48px">${x.amount > 0 ? '+' : ''}${x.amount}</span>
             <span class="name">${esc(x.kidName)}<div class="sub">${esc(x.reason) || '—'} · ${esc(x.by) || '?'} · ${fmtDate(x.date)}</div></span>
-            ${x.type === 'points' ? `<button class="danger small" data-undo="${x.id}" title="تراجع">↩︎</button>` : '<span>🎖️</span>'}
-          </li>`).join('') || '<li class="muted">مفيش عمليات</li>';
+            ${x.type === 'points' ? `<button class="danger small" data-undo="${x.id}" title="Undo">↩︎</button>` : '<span>🎖️</span>'}
+          </li>`).join('') || '<li class="muted">No activity yet</li>';
         $('#hList').querySelectorAll('[data-undo]').forEach(b => b.onclick = async () => {
-          if (!confirm('تراجع عن العملية دي؟')) return;
-          try { await api('DELETE', '/api/admin/tx/' + b.dataset.undo); toast('اتلغت'); await load(); loadHistory(); }
+          if (!confirm('Undo this?')) return;
+          try { await api('DELETE', '/api/admin/tx/' + b.dataset.undo); toast('Undone'); await load(); loadHistory(); }
           catch (e) { toast(e.message, true); }
         });
       } catch (e) { toast(e.message, true); }
@@ -389,18 +391,18 @@
           <span style="font-size:1.6rem">${esc(b.emoji)}</span>
           <span class="name">${esc(b.name)}</span>
           <span class="coins">${b.cost} 🪙</span>
-          <button class="ghost small" data-be="${b.id}">✏️</button>
-          <button class="danger small" data-bd="${b.id}">🗑️</button>
-        </li>`).join('') || '<li class="muted">مفيش بادجات</li>';
+          <button class="ghost small" data-be="${b.id}" title="Edit">✏️</button>
+          <button class="danger small" data-bd="${b.id}" title="Delete">🗑️</button>
+        </li>`).join('') || '<li class="muted">No badge types</li>';
       $('#bList').querySelectorAll('[data-be]').forEach(btn => btn.onclick = async () => {
         const b = state.badges.find(x => x.id === btn.dataset.be);
-        const name = prompt('اسم البادج:', b.name); if (name === null) return;
-        const emoji = prompt('الإيموجي:', b.emoji); if (emoji === null) return;
-        const cost = prompt('السعر (نقاط):', b.cost); if (cost === null) return;
+        const name = prompt('Badge name:', b.name); if (name === null) return;
+        const emoji = prompt('Emoji:', b.emoji); if (emoji === null) return;
+        const cost = prompt('Cost (coins):', b.cost); if (cost === null) return;
         try { await api('PATCH', '/api/admin/badges/' + b.id, { name, emoji, cost }); await load(); } catch (e) { toast(e.message, true); }
       });
       $('#bList').querySelectorAll('[data-bd]').forEach(btn => btn.onclick = async () => {
-        if (!confirm('مسح نوع البادج ده؟ (البادجات اللي الأولاد أخدوها هتفضل)')) return;
+        if (!confirm('Delete this badge type? (Badges kids already have will stay)')) return;
         try { await api('DELETE', '/api/admin/badges/' + btn.dataset.bd); await load(); } catch (e) { toast(e.message, true); }
       });
       if (document.activeElement !== $('#reasonsText')) $('#reasonsText').value = state.reasons.join('\n');
@@ -411,13 +413,13 @@
       try {
         await api('POST', '/api/admin/badges', { name: $('#bName').value, emoji: $('#bEmoji').value, cost: $('#bCost').value });
         $('#bName').value = $('#bEmoji').value = $('#bCost').value = '';
-        toast('✅ اتضاف'); await load();
+        toast('✅ Added'); await load();
       } catch (e) { toast(e.message, true); }
     };
     $('#saveReasons').onclick = async () => {
       try {
         await api('PUT', '/api/admin/reasons', { reasons: $('#reasonsText').value.split('\n') });
-        toast('✅ اتحفظ'); await load();
+        toast('✅ Saved'); await load();
       } catch (e) { toast(e.message, true); }
     };
     $('#exportBtn').onclick = async () => {
