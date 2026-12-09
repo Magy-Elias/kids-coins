@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>نقاطي 🪙</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="top">
+    <h1>🪙 نقاطي</h1>
+    <p>شوف نقاطك والبادجات بتاعتك</p>
+  </header>
+
+  <main class="wrap lift">
+    <div class="tabs">
+      <button data-tab="me" class="active">👤 أنا</button>
+      <button data-tab="board">🏆 الترتيب</button>
+      <button data-tab="shop">🎖️ البادجات</button>
+    </div>
+
+    <!-- Me -->
+    <section id="tab-me">
+      <div id="pick" class="card">
+        <h2>اختار اسمك</h2>
+        <input id="search" placeholder="🔎 اكتب اسمك..." autocomplete="off" />
+        <ul id="pickList" class="list" style="margin-top:8px"></ul>
+      </div>
+
+      <div id="profile" class="hidden">
+        <div class="card hero">
+          <div class="avatar" id="pAvatar"></div>
+          <h2 id="pName" style="margin:0"></h2>
+          <div class="muted" id="pGroup"></div>
+          <div class="big" id="pBalance"></div>
+          <div class="muted">نقطة متاحة</div>
+          <div id="pNext" style="margin-top:12px"></div>
+          <div class="stat-row">
+            <div class="stat"><b id="pEarned"></b><span>كل النقاط</span></div>
+            <div class="stat"><b id="pBadges"></b><span>بادجات</span></div>
+            <div class="stat"><b id="pRank"></b><span>الترتيب</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2>🎖️ البادجات بتاعتي</h2>
+          <div id="pBadgeGrid" class="badge-grid"></div>
+        </div>
+        <div class="center"><button class="ghost" id="switchKid">مش أنا؟ غيّر الاسم</button></div>
+      </div>
+    </section>
+
+    <!-- Leaderboard -->
+    <section id="tab-board" class="hidden">
+      <div class="card">
+        <h2>🏆 مين عنده أكتر بادجات؟</h2>
+        <select id="groupFilter" class="hidden" style="margin-bottom:8px"></select>
+        <ul id="board" class="list"></ul>
+      </div>
+    </section>
+
+    <!-- Badges shop -->
+    <section id="tab-shop" class="hidden">
+      <div class="card">
+        <h2>🎖️ البادجات اللي ممكن تاخدها</h2>
+        <p class="muted" style="margin-top:0">اجمع النقاط، ولما توصل للعدد قول لخادمك يبدّلهم لك ببادج حقيقي تلبسه في المؤتمر!</p>
+        <div id="shop" class="badge-grid"></div>
+      </div>
+    </section>
+
+    <p class="center muted" style="font-size:.8rem">بيتحدث تلقائي كل 30 ثانية</p>
+  </main>
+
+  <script>
+    const $ = s => document.querySelector(s);
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    let state = { kids: [], badges: [] };
+    let myId = new URLSearchParams(location.search).get('kid') || localStorage.getItem('myKidId');
+
+    // tabs
+    document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+      document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('active', x === b));
+      ['me', 'board', 'shop'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
+    });
+
+    function ranked(kids) {
+      return [...kids].sort((a, b) => b.badges.length - a.badges.length || b.earned - a.earned || a.name.localeCompare(b.name, 'ar'));
+    }
+
+    function renderPick() {
+      const q = $('#search').value.trim();
+      const list = state.kids.filter(k => !q || k.name.includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+      $('#pickList').innerHTML = list.slice(0, 50).map(k =>
+        `<li class="selectable" data-id="${k.id}"><span class="name">${esc(k.name)}${k.group ? `<div class="sub">${esc(k.group)}</div>` : ''}</span><span>←</span></li>`
+      ).join('') || '<li class="muted">مفيش أسماء</li>';
+      $('#pickList').querySelectorAll('li[data-id]').forEach(li => li.onclick = () => {
+        myId = li.dataset.id;
+        localStorage.setItem('myKidId', myId);
+        render();
+      });
+    }
+
+    function renderProfile() {
+      const kid = state.kids.find(k => k.id === myId);
+      $('#pick').classList.toggle('hidden', !!kid);
+      $('#profile').classList.toggle('hidden', !kid);
+      if (!kid) return renderPick();
+
+      $('#pAvatar').textContent = kid.name.trim()[0] || '?';
+      $('#pName').textContent = kid.name;
+      $('#pGroup').textContent = kid.group;
+      $('#pBalance').textContent = '🪙 ' + kid.balance;
+      $('#pEarned').textContent = kid.earned;
+      $('#pBadges').textContent = kid.badges.length;
+      $('#pRank').textContent = '#' + (ranked(state.kids).findIndex(k => k.id === kid.id) + 1);
+
+      const sorted = [...state.badges].sort((a, b) => a.cost - b.cost);
+      const affordable = sorted.filter(b => b.cost <= kid.balance);
+      const next = sorted.find(b => b.cost > kid.balance);
+      let html = '';
+      if (affordable.length) {
+        html += `<div style="color:var(--green);font-weight:700">🎉 تقدر تاخد ${affordable.map(b => b.emoji + ' ' + esc(b.name)).join('، ')} — قول لخادمك!</div>`;
+      }
+      if (next) {
+        const pct = Math.min(100, Math.round(kid.balance / next.cost * 100));
+        html += `<div class="muted" style="margin-top:6px">فاضلك <b>${next.cost - kid.balance}</b> نقطة على ${next.emoji} ${esc(next.name)}</div>
+                 <div class="progress"><div style="width:${pct}%"></div></div>`;
+      }
+      $('#pNext').innerHTML = html;
+
+      $('#pBadgeGrid').innerHTML = kid.badges.length
+        ? kid.badges.map(b => `<div class="badge-tile"><div class="e">${esc(b.emoji)}</div><div class="n">${esc(b.name)}</div><div class="sub muted" style="font-size:.7rem">${new Date(b.date).toLocaleDateString('ar-EG')}</div></div>`).join('')
+        : '<p class="muted">لسه مفيش بادجات — كمّل جمع نقاط! 💪</p>';
+    }
+
+    function renderBoard() {
+      const groups = [...new Set(state.kids.map(k => k.group).filter(Boolean))];
+      const sel = $('#groupFilter');
+      sel.classList.toggle('hidden', groups.length < 2);
+      const cur = sel.value;
+      sel.innerHTML = '<option value="">كل المجموعات</option>' + groups.map(g => `<option ${g === cur ? 'selected' : ''}>${esc(g)}</option>`).join('');
+      const kids = ranked(state.kids.filter(k => !sel.value || k.group === sel.value));
+      const medal = i => ['🥇', '🥈', '🥉'][i] || (i + 1);
+      $('#board').innerHTML = kids.map((k, i) => `
+        <li class="${k.id === myId ? 'me' : ''}">
+          <span class="rank">${medal(i)}</span>
+          <span class="name">${esc(k.name)}<div class="sub">${k.badges.map(b => esc(b.emoji)).join('') || '—'}</div></span>
+          <span><b>${k.badges.length}</b> 🎖️</span>
+          <span class="coins">${k.earned} 🪙</span>
+        </li>`).join('') || '<li class="muted">مفيش أسماء لسه</li>';
+    }
+
+    function renderShop() {
+      const kid = state.kids.find(k => k.id === myId);
+      $('#shop').innerHTML = [...state.badges].sort((a, b) => a.cost - b.cost).map(b => `
+        <div class="badge-tile ${kid && kid.balance < b.cost ? 'locked' : ''}">
+          <div class="e">${esc(b.emoji)}</div><div class="n">${esc(b.name)}</div>
+          <div class="coins">${b.cost} 🪙</div>
+        </div>`).join('');
+    }
+
+    function render() { renderProfile(); renderBoard(); renderShop(); }
+
+    async function load() {
+      try {
+        state = await (await fetch('/api/public')).json();
+        render();
+      } catch { /* offline — keep last state */ }
+    }
+
+    $('#search').oninput = renderPick;
+    $('#groupFilter').onchange = renderBoard;
+    $('#switchKid').onclick = () => { myId = null; localStorage.removeItem('myKidId'); history.replaceState(null, '', '/'); render(); };
+
+    load();
+    setInterval(load, 30000);
+  </script>
+</body>
+</html>
