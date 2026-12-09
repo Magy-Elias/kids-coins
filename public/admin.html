@@ -195,7 +195,7 @@
       localStorage.setItem('servantPin', pin);
       tryLogin();
     };
-    $('#loginPin').onkeydown = e => e.key === 'Enter' && $('#loginBtn').click();
+    $('#loginPin').onkeydown = e => { if (e.key === 'Enter') $('#loginBtn').click(); };
     function logout() {
       pin = ''; localStorage.removeItem('servantPin');
       $('#login').classList.remove('hidden'); $('#app').classList.add('hidden');
