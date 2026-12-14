@@ -31,6 +31,7 @@
         <button data-tab="points" class="active">🪙 Coins</button>
         <button data-tab="redeem">🎖️ Badges</button>
         <button data-tab="kids">👦 Kids</button>
+        <button data-tab="groups">👥 Groups</button>
         <button data-tab="history">📜 History</button>
         <button data-tab="settings">⚙️ Settings</button>
       </div>
@@ -99,6 +100,58 @@
         </div>
       </section>
 
+      <!-- Groups -->
+      <section id="tab-groups" class="hidden">
+        <div class="card">
+          <h2>Give group coins</h2>
+          <p class="muted" style="margin-top:0">Group coins belong to the whole group. They are separate from each kid's own coins.</p>
+          <div class="row" style="margin-bottom:6px">
+            <button class="ghost small" id="gSelAll">Select all</button>
+            <button class="ghost small" id="gSelNone">Clear selection</button>
+            <span class="muted" id="gSelCount"></span>
+          </div>
+          <ul id="gPickList" class="list"></ul>
+
+          <div class="sticky-bar">
+            <div class="muted" style="font-size:.85rem;margin-bottom:4px">Reason</div>
+            <div id="gReasonChips" class="chips" style="margin-bottom:8px"></div>
+            <div class="muted" style="font-size:.85rem;margin-bottom:4px">Group coins</div>
+            <div class="chips" id="gAmountChips" style="margin-bottom:8px"></div>
+            <div class="row">
+              <input id="gAmount" type="number" class="grow" placeholder="Custom amount (negative to deduct)" />
+              <button id="giveGroupPoints">➕ Give</button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Swap group coins for a badge</h2>
+          <select id="grGroup" style="margin-bottom:8px"></select>
+          <div id="grInfo" class="muted" style="margin-bottom:8px"></div>
+          <div id="grBadges" class="badge-grid"></div>
+        </div>
+        <div class="card">
+          <h2>Group badges given</h2>
+          <div class="chips" style="margin-bottom:8px">
+            <span class="chip active" data-grf="pending">Not handed out yet</span>
+            <span class="chip" data-grf="all">All</span>
+          </div>
+          <ul id="grList" class="list"></ul>
+        </div>
+        <div class="card">
+          <h2>Groups (<span id="groupCount">0</span>)</h2>
+          <div class="row" style="margin-bottom:8px">
+            <input id="newGroupName" class="grow" placeholder="New group name" />
+            <button id="addGroup">Add group</button>
+          </div>
+          <ul id="gList" class="list"></ul>
+        </div>
+        <div class="card">
+          <h2>Group coins history</h2>
+          <select id="ghGroup" style="margin-bottom:8px"></select>
+          <ul id="ghList" class="list"></ul>
+        </div>
+      </section>
+
       <!-- History -->
       <section id="tab-history" class="hidden">
         <div class="card">
@@ -146,9 +199,12 @@
 
     let pin = localStorage.getItem('servantPin') || '';
     let me = localStorage.getItem('servantName') || '';
-    let state = { kids: [], badges: [], reasons: [] };
+    let state = { kids: [], groups: [], badges: [], reasons: [] };
     const selected = new Set();
     let reason = '';
+    const gSelected = new Set();
+    let groupReason = '';
+    let groupRedeemFilter = 'pending';
     let redeemFilter = 'pending';
 
     function toast(msg, err) {
@@ -213,15 +269,17 @@
     $('#logout').onclick = logout;
 
     // ---------- tabs ----------
-    const TABS = ['points', 'redeem', 'kids', 'history', 'settings'];
-    document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
-      document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('active', x === b));
-      TABS.forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
-      if (b.dataset.tab === 'history') loadHistory();
-    });
+    const TABS = ['points', 'redeem', 'kids', 'groups', 'history', 'settings'];
+    function showTab(tab) {
+      document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('active', x.dataset.tab === tab));
+      TABS.forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
+      if (tab === 'history') loadHistory();
+      if (tab === 'groups') loadGroupHistory();
+    }
+    document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 
     const byName = (a, b) => a.name.localeCompare(b.name);
-    const groups = () => [...new Set(state.kids.map(k => k.group).filter(Boolean))].sort();
+    const groups = () => state.groups.map(g => g.name).sort((a, b) => a.localeCompare(b));
     const kidOptions = (placeholder) => `<option value="">${placeholder}</option>` +
       [...state.kids].sort(byName).map(k => `<option value="${k.id}">${esc(k.name)}${k.group ? ' — ' + esc(k.group) : ''}</option>`).join('');
 
@@ -369,6 +427,159 @@
       } catch (e) { toast(e.message, true); }
     };
 
+    // ---------- groups tab ----------
+    const sortedGroups = () => [...state.groups].sort(byName);
+    function renderGroups() {
+      for (const id of gSelected) if (!state.groups.some(g => g.id === id)) gSelected.delete(id);
+      $('#gPickList').innerHTML = sortedGroups().map(g => `
+        <li class="selectable ${gSelected.has(g.id) ? 'checked' : ''}" data-id="${g.id}">
+          <input type="checkbox" ${gSelected.has(g.id) ? 'checked' : ''} tabindex="-1" />
+          <span class="name">${esc(g.name)}<div class="sub">${plural(g.kidCount, 'kid', 'kids')}</div></span>
+          <span class="muted">${g.badges.map(b => esc(b.emoji)).join('')}</span>
+          <span class="coins">${g.balance} 🪙</span>
+        </li>`).join('') || '<li class="muted">No groups yet — add one below</li>';
+      $('#gPickList').querySelectorAll('li[data-id]').forEach(li => li.onclick = () => {
+        const id = li.dataset.id;
+        gSelected.has(id) ? gSelected.delete(id) : gSelected.add(id);
+        renderGroups();
+      });
+      $('#gSelCount').textContent = gSelected.size ? `${gSelected.size} selected` : '';
+      $('#gReasonChips').innerHTML = state.reasons.map(r => `<span class="chip ${r === groupReason ? 'active' : ''}">${esc(r)}</span>`).join('');
+      $('#gReasonChips').querySelectorAll('.chip').forEach((c, i) => c.onclick = () => {
+        groupReason = groupReason === state.reasons[i] ? '' : state.reasons[i];
+        renderGroups();
+      });
+
+      $('#groupCount').textContent = state.groups.length;
+      $('#gList').innerHTML = sortedGroups().map(g => `
+        <li>
+          <span class="name">${esc(g.name)}<div class="sub">${plural(g.kidCount, 'kid', 'kids')} · ${g.balance} 🪙 group coins · ${g.badges.length} 🎖️</div></span>
+          <button class="ghost small" data-gadd="${g.id}" title="Add kids to this group">➕👦</button>
+          <button class="ghost small" data-gedit="${g.id}" title="Rename">✏️</button>
+          <button class="danger small" data-grm="${g.id}" title="Delete">🗑️</button>
+        </li>`).join('') || '<li class="muted">None</li>';
+      const findG = id => state.groups.find(g => g.id === id);
+      $('#gList').querySelectorAll('[data-gadd]').forEach(b => b.onclick = () => {
+        $('#newGroup').value = findG(b.dataset.gadd).name;
+        showTab('kids');
+        $('#newNames').focus();
+      });
+      $('#gList').querySelectorAll('[data-gedit]').forEach(b => b.onclick = async () => {
+        const g = findG(b.dataset.gedit);
+        const name = prompt('Group name:', g.name); if (name === null) return;
+        try { await api('PATCH', '/api/admin/groups/' + g.id, { name }); await load(); } catch (e) { toast(e.message, true); }
+      });
+      $('#gList').querySelectorAll('[data-grm]').forEach(b => b.onclick = async () => {
+        const g = findG(b.dataset.grm);
+        if (!confirm(`Delete group ${g.name} and its ${g.balance} group coins and ${g.badges.length} badges? The kids stay, without a group. This can't be undone!`)) return;
+        try { await api('DELETE', '/api/admin/groups/' + g.id); toast('Deleted'); await load(); loadGroupHistory(); } catch (e) { toast(e.message, true); }
+      });
+
+      renderGroupRedeem();
+
+      const cur = $('#ghGroup').value;
+      $('#ghGroup').innerHTML = '<option value="">All groups</option>' + sortedGroups().map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+      $('#ghGroup').value = state.groups.some(g => g.id === cur) ? cur : '';
+    }
+    function renderGroupRedeem() {
+      const cur = $('#grGroup').value;
+      $('#grGroup').innerHTML = '<option value="">Choose a group...</option>' + sortedGroups().map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+      $('#grGroup').value = state.groups.some(g => g.id === cur) ? cur : '';
+      const group = state.groups.find(g => g.id === $('#grGroup').value);
+      $('#grInfo').innerHTML = group ? `${esc(group.name)}'s group coins: <span class="coins">${group.balance} 🪙</span>` : '';
+      $('#grBadges').innerHTML = group ? [...state.badges].sort((a, b) => a.cost - b.cost).map(b => `
+        <div class="badge-tile ${group.balance < b.cost ? 'locked' : ''}">
+          <div class="e">${esc(b.emoji)}</div><div class="n">${esc(b.name)}</div>
+          <div class="coins">${b.cost} 🪙</div>
+          <button class="small" data-gb="${b.id}" ${group.balance < b.cost ? 'disabled' : ''} style="margin-top:6px">Swap</button>
+        </div>`).join('') : '';
+      $('#grBadges').querySelectorAll('button[data-gb]').forEach(btn => btn.onclick = async () => {
+        const b = state.badges.find(x => x.id === btn.dataset.gb);
+        if (!confirm(`Swap ${b.cost} group coins for ${b.emoji} ${b.name} for group ${group.name}?`)) return;
+        try {
+          await api('POST', '/api/admin/group-redeem', { groupId: group.id, badgeId: b.id, by: me });
+          toast(`🎉 ${group.name} got ${b.emoji} ${b.name}`);
+          await load(); loadGroupHistory();
+        } catch (e) { toast(e.message, true); }
+      });
+
+      const rows = state.groups.flatMap(g => g.badges.map(b => ({ ...b, groupName: g.name })))
+        .filter(r => groupRedeemFilter === 'all' || !r.delivered)
+        .sort((a, b) => b.date.localeCompare(a.date));
+      $('#grList').innerHTML = rows.map(r => `
+        <li>
+          <span style="font-size:1.6rem">${esc(r.emoji)}</span>
+          <span class="name">${esc(r.groupName)}<div class="sub">${esc(r.name)} — ${fmtDate(r.date)}</div></span>
+          <label class="row" style="gap:4px;font-size:.85rem"><input type="checkbox" data-gd="${r.id}" ${r.delivered ? 'checked' : ''}/> Handed out</label>
+          <button class="danger small" data-gdel="${r.id}" title="Cancel and refund group coins">↩︎</button>
+        </li>`).join('') || '<li class="muted">None</li>';
+      $('#grList').querySelectorAll('[data-gd]').forEach(cb => cb.onchange = async () => {
+        try { await api('PATCH', '/api/admin/group-redeem/' + cb.dataset.gd, { delivered: cb.checked }); await load(); }
+        catch (e) { toast(e.message, true); }
+      });
+      $('#grList').querySelectorAll('[data-gdel]').forEach(b => b.onclick = async () => {
+        if (!confirm('Cancel this group badge and give the group coins back?')) return;
+        try { await api('DELETE', '/api/admin/group-redeem/' + b.dataset.gdel); toast('Cancelled — group coins refunded'); await load(); loadGroupHistory(); }
+        catch (e) { toast(e.message, true); }
+      });
+    }
+    $('#grGroup').onchange = renderGroupRedeem;
+    document.querySelectorAll('[data-grf]').forEach(c => c.onclick = () => {
+      groupRedeemFilter = c.dataset.grf;
+      document.querySelectorAll('[data-grf]').forEach(x => x.classList.toggle('active', x === c));
+      renderGroupRedeem();
+    });
+    $('#gAmountChips').innerHTML = [1, 2, 5, 10, 20].map(n => `<span class="chip" data-n="${n}">+${n}</span>`).join('');
+    $('#gAmountChips').querySelectorAll('.chip').forEach(c => c.onclick = () => {
+      $('#gAmount').value = c.dataset.n;
+      $('#gAmountChips').querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x === c));
+    });
+    $('#gAmount').oninput = () => $('#gAmountChips').querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x.dataset.n === $('#gAmount').value));
+    $('#gSelAll').onclick = () => { state.groups.forEach(g => gSelected.add(g.id)); renderGroups(); };
+    $('#gSelNone').onclick = () => { gSelected.clear(); renderGroups(); };
+    $('#giveGroupPoints').onclick = async () => {
+      const amount = Number($('#gAmount').value);
+      if (!gSelected.size) return toast('Select at least one group', true);
+      if (!amount) return toast('Choose how many coins', true);
+      const btn = $('#giveGroupPoints'); btn.disabled = true;
+      try {
+        const r = await api('POST', '/api/admin/group-points', { groupIds: [...gSelected], amount, reason: groupReason, by: me });
+        toast(`✅ ${amount > 0 ? '+' : ''}${amount} group coins to ${plural(r.count, 'group', 'groups')}`);
+        gSelected.clear();
+        await load();
+        loadGroupHistory();
+      } catch (e) { toast(e.message, true); }
+      btn.disabled = false;
+    };
+    $('#addGroup').onclick = async () => {
+      const name = $('#newGroupName').value.trim();
+      if (!name) return toast('Enter a group name', true);
+      try {
+        await api('POST', '/api/admin/groups', { name });
+        $('#newGroupName').value = '';
+        toast('✅ Group added'); await load();
+      } catch (e) { toast(e.message, true); }
+    };
+    $('#newGroupName').onkeydown = e => { if (e.key === 'Enter') $('#addGroup').click(); };
+    async function loadGroupHistory() {
+      const groupId = $('#ghGroup').value;
+      try {
+        const { items } = await api('GET', '/api/admin/group-history' + (groupId ? '?groupId=' + groupId : ''));
+        $('#ghList').innerHTML = items.map(x => `
+          <li>
+            <span class="${x.amount >= 0 ? 'pos' : 'neg'}" style="min-width:48px">${x.amount > 0 ? '+' : ''}${x.amount}</span>
+            <span class="name">${esc(x.groupName)}<div class="sub">${esc(x.reason) || '—'} · ${esc(x.by) || '?'} · ${fmtDate(x.date)}</div></span>
+            ${x.type === 'points' ? `<button class="danger small" data-gundo="${x.id}" title="Undo">↩︎</button>` : '<span>🎖️</span>'}
+          </li>`).join('') || '<li class="muted">No group coins yet</li>';
+        $('#ghList').querySelectorAll('[data-gundo]').forEach(b => b.onclick = async () => {
+          if (!confirm('Undo this?')) return;
+          try { await api('DELETE', '/api/admin/group-tx/' + b.dataset.gundo); toast('Undone'); await load(); loadGroupHistory(); }
+          catch (e) { toast(e.message, true); }
+        });
+      } catch (e) { toast(e.message, true); }
+    }
+    $('#ghGroup').onchange = loadGroupHistory;
+
     // ---------- history tab ----------
     function renderHistoryFilter() {
       const cur = $('#hKid').value;
@@ -443,7 +654,7 @@
     };
 
     function renderAll() {
-      renderPoints(); renderRedeem(); renderKids(); renderHistoryFilter(); renderSettings();
+      renderPoints(); renderRedeem(); renderKids(); renderGroups(); renderHistoryFilter(); renderSettings();
     }
 
     if (pin) tryLogin();

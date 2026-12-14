@@ -15,7 +15,7 @@ const REDIS_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_
 const REDIS_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
-const COLLECTIONS = ['kids', 'transactions', 'redemptions', 'badges'];
+const COLLECTIONS = ['kids', 'transactions', 'redemptions', 'badges', 'groups', 'groupTransactions', 'groupRedemptions'];
 const DEFAULT_BADGES = [
   { id: 'b1', name: 'Star Badge', emoji: '⭐', cost: 50 },
   { id: 'b2', name: 'Attendance Badge', emoji: '🏅', cost: 100 },
@@ -28,7 +28,7 @@ function fileStore(file) {
   let db = null;
   const read = () => {
     if (db) return db;
-    const empty = { kids: [], transactions: [], redemptions: [], badges: structuredClone(DEFAULT_BADGES), reasons: [...DEFAULT_REASONS] };
+    const empty = { kids: [], transactions: [], redemptions: [], groups: [], groupTransactions: [], groupRedemptions: [], badges: structuredClone(DEFAULT_BADGES), reasons: [...DEFAULT_REASONS] };
     try { db = { ...empty, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; }
     catch (e) { if (e.code !== 'ENOENT') throw e; db = empty; }
     return db;
@@ -112,6 +112,61 @@ function getStore() {
 const newId = () => crypto.randomBytes(6).toString('hex');
 const now = () => new Date().toISOString();
 
+// ---------- groups ----------
+// A kid's `group` is the group's name. Group records give each group a stable id for group coins.
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+// Deterministic id so two servers lazily creating the same group write the same record.
+const groupIdFor = (name, s) => {
+  const id = 'g' + crypto.createHash('sha1').update(name.trim().toLowerCase()).digest('hex').slice(0, 11);
+  return s.groups.some(g => g.id === id) ? newId() : id;
+};
+function makeGroups(names, s) {
+  const out = [];
+  for (const name of names) {
+    if (!name || s.groups.some(g => sameName(g.name, name)) || out.some(g => sameName(g.name, name))) continue;
+    out.push({ id: groupIdFor(name, s), name, createdAt: now() });
+  }
+  return out;
+}
+// Older data only has group names on kids: create the matching group records.
+async function loadState(store) {
+  const s = await store.load();
+  const missing = makeGroups([...new Set(s.kids.map(k => k.group).filter(Boolean))], s);
+  if (missing.length) { await store.put('groups', missing); s.groups.push(...missing); }
+  // Kids whose group differs only in case ("blue" vs "Blue") join the group's spelling.
+  const fixed = [];
+  for (const k of s.kids) {
+    const g = k.group && s.groups.find(g => g.name !== k.group && sameName(g.name, k.group));
+    if (g) { k.group = g.name; fixed.push(k); }
+  }
+  if (fixed.length) await store.put('kids', fixed);
+  return s;
+}
+// Use the existing spelling of a group name, creating the group if it is new.
+async function resolveGroup(name, s, store) {
+  if (!name) return '';
+  const g = s.groups.find(g => sameName(g.name, name));
+  if (g) return g.name;
+  const [created] = makeGroups([name], s);
+  await store.put('groups', [created]);
+  s.groups.push(created);
+  return name;
+}
+function groupSummary(g, s) {
+  const earned = s.groupTransactions.filter(t => t.groupId === g.id).reduce((sum, t) => sum + t.amount, 0);
+  const reds = s.groupRedemptions.filter(r => r.groupId === g.id).sort((a, b) => a.date.localeCompare(b.date));
+  const spent = reds.reduce((sum, r) => sum + r.cost, 0);
+  return {
+    id: g.id,
+    name: g.name,
+    kidCount: s.kids.filter(k => k.group === g.name).length,
+    earned,
+    spent,
+    balance: earned - spent,
+    badges: reds.map(r => ({ id: r.id, badgeId: r.badgeId, name: r.badgeName, emoji: r.emoji, date: r.date, delivered: !!r.delivered })),
+  };
+}
+
 // ---------- computed views ----------
 function kidSummary(kid, s) {
   const earned = s.transactions.filter(t => t.kidId === kid.id).reduce((sum, t) => sum + t.amount, 0);
@@ -182,8 +237,13 @@ async function handleApi(req, res, pathname, query) {
   const store = getStore();
 
   if (method === 'GET' && pathname === '/api/public') {
-    const s = await store.load();
-    return send(res, 200, { kids: s.kids.map(k => kidSummary(k, s)), badges: s.badges, reasons: s.reasons });
+    const s = await loadState(store);
+    return send(res, 200, {
+      kids: s.kids.map(k => kidSummary(k, s)),
+      groups: s.groups.map(g => groupSummary(g, s)),
+      badges: s.badges,
+      reasons: s.reasons,
+    });
   }
 
   if (parts[1] !== 'admin') throw new HttpError(404, 'Not found');
@@ -193,7 +253,7 @@ async function handleApi(req, res, pathname, query) {
 
   if (resource === 'check' && method === 'POST') return send(res, 200, { ok: true });
 
-  const s = await store.load();
+  const s = await loadState(store);
   const findKid = kidId => {
     const k = s.kids.find(k => k.id === kidId);
     if (!k) throw new HttpError(404, 'Kid not found');
@@ -205,7 +265,7 @@ async function handleApi(req, res, pathname, query) {
     if (method === 'POST' && !id) {
       const names = (Array.isArray(body.names) ? body.names : [body.name]).map(n => str(n)).filter(Boolean);
       if (!names.length) throw new HttpError(400, 'Enter at least one name');
-      const group = str(body.group, 50);
+      const group = await resolveGroup(str(body.group, 50), s, store);
       const added = names.map(name => ({ id: newId(), name, group, createdAt: now() }));
       await store.put('kids', added);
       return send(res, 200, { added: added.length });
@@ -213,7 +273,7 @@ async function handleApi(req, res, pathname, query) {
     if (method === 'PATCH' && id) {
       const kid = findKid(id);
       if (body.name !== undefined) { const n = str(body.name); if (n) kid.name = n; }
-      if (body.group !== undefined) kid.group = str(body.group, 50);
+      if (body.group !== undefined) kid.group = await resolveGroup(str(body.group, 50), s, store);
       await store.put('kids', [kid]);
       return send(res, 200, { ok: true });
     }
@@ -239,6 +299,107 @@ async function handleApi(req, res, pathname, query) {
     const date = now();
     await store.put('transactions', valid.map(kidId => ({ id: newId(), batch, kidId, amount, reason, by, date })));
     return send(res, 200, { count: valid.length });
+  }
+
+  // ----- groups -----
+  if (resource === 'groups') {
+    const findGroup = () => {
+      const g = s.groups.find(g => g.id === id);
+      if (!g) throw new HttpError(404, 'Group not found');
+      return g;
+    };
+    const nameFor = (except) => {
+      const name = str(body.name, 50);
+      if (!name) throw new HttpError(400, 'Enter a group name');
+      if (s.groups.some(g => g !== except && sameName(g.name, name))) throw new HttpError(400, 'A group with this name already exists');
+      return name;
+    };
+    if (method === 'POST' && !id) {
+      const name = nameFor();
+      await store.put('groups', [{ id: groupIdFor(name, s), name, createdAt: now() }]);
+      return send(res, 200, { ok: true });
+    }
+    if (method === 'PATCH' && id) {
+      const g = findGroup();
+      const name = nameFor(g);
+      const kids = s.kids.filter(k => k.group === g.name).map(k => ({ ...k, group: name }));
+      await store.put('kids', kids);
+      await store.put('groups', [{ ...g, name }]);
+      return send(res, 200, { ok: true });
+    }
+    if (method === 'DELETE' && id) {
+      const g = findGroup();
+      // Kids stay, without a group; the group's coins go with it.
+      await store.put('kids', s.kids.filter(k => k.group === g.name).map(k => ({ ...k, group: '' })));
+      await store.remove('groupTransactions', s.groupTransactions.filter(t => t.groupId === id).map(t => t.id));
+      await store.remove('groupRedemptions', s.groupRedemptions.filter(r => r.groupId === id).map(r => r.id));
+      await store.remove('groups', [id]);
+      return send(res, 200, { ok: true });
+    }
+  }
+
+  // ----- group coins -----
+  if (resource === 'group-points' && method === 'POST') {
+    const amount = Math.trunc(Number(body.amount));
+    if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 10000) throw new HttpError(400, 'Invalid number of coins');
+    const ids = body.groupIds === 'all' ? s.groups.map(g => g.id) : (Array.isArray(body.groupIds) ? body.groupIds : []);
+    const valid = ids.filter(i => s.groups.some(g => g.id === i));
+    if (!valid.length) throw new HttpError(400, 'Select at least one group');
+    const batch = newId();
+    const reason = str(body.reason, 80);
+    const by = str(body.by, 50);
+    const date = now();
+    await store.put('groupTransactions', valid.map(groupId => ({ id: newId(), batch, groupId, amount, reason, by, date })));
+    return send(res, 200, { count: valid.length });
+  }
+
+  if (resource === 'group-history' && method === 'GET') {
+    const groupId = query.get('groupId');
+    const names = Object.fromEntries(s.groups.map(g => [g.id, g.name]));
+    const items = [
+      ...s.groupTransactions.map(t => ({ type: 'points', ...t })),
+      ...s.groupRedemptions.map(r => ({ type: 'badge', ...r, amount: -r.cost, reason: `${r.emoji} ${r.badgeName}` })),
+    ]
+      .filter(t => !groupId || t.groupId === groupId)
+      .map(t => ({ ...t, groupName: names[t.groupId] || '—' }))
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .slice(0, 300);
+    return send(res, 200, { items });
+  }
+
+  // ----- group redemptions (exchange group coins for a badge) -----
+  if (resource === 'group-redeem') {
+    if (method === 'POST' && !id) {
+      const group = s.groups.find(g => g.id === body.groupId);
+      if (!group) throw new HttpError(404, 'Group not found');
+      const badge = s.badges.find(b => b.id === body.badgeId);
+      if (!badge) throw new HttpError(404, 'Badge not found');
+      const { balance } = groupSummary(group, s);
+      if (balance < badge.cost) throw new HttpError(400, `Not enough group coins (${balance} of ${badge.cost})`);
+      await store.put('groupRedemptions', [{
+        id: newId(), groupId: group.id, badgeId: badge.id, badgeName: badge.name, emoji: badge.emoji,
+        cost: badge.cost, by: str(body.by, 50), date: now(), delivered: false,
+      }]);
+      return send(res, 200, { ok: true });
+    }
+    if (method === 'PATCH' && id) {
+      const r = s.groupRedemptions.find(r => r.id === id);
+      if (!r) throw new HttpError(404, 'Not found');
+      r.delivered = !!body.delivered;
+      await store.put('groupRedemptions', [r]);
+      return send(res, 200, { ok: true });
+    }
+    if (method === 'DELETE' && id) {
+      if (!s.groupRedemptions.some(r => r.id === id)) throw new HttpError(404, 'Not found');
+      await store.remove('groupRedemptions', [id]);
+      return send(res, 200, { ok: true });
+    }
+  }
+
+  if (resource === 'group-tx' && method === 'DELETE' && id) {
+    if (!s.groupTransactions.some(t => t.id === id)) throw new HttpError(404, 'Not found');
+    await store.remove('groupTransactions', [id]);
+    return send(res, 200, { ok: true });
   }
 
   // ----- history -----

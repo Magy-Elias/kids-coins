@@ -150,3 +150,8 @@ button.small { padding: 6px 10px; font-size: .85rem; border-radius: 10px; }
   position: sticky; bottom: 0; background: var(--card); padding: 12px; margin: 0 -16px -16px;
   border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius);
 }
+
+.group-pill {
+  display: inline-block; margin-top: 6px; padding: 4px 12px; border-radius: 999px;
+  background: var(--primary-soft); color: var(--primary); font-weight: 700; font-size: .9rem;
+}

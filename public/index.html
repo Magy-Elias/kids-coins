@@ -16,6 +16,7 @@
     <div class="tabs">
       <button data-tab="me" class="active">👤 Me</button>
       <button data-tab="board">🏆 Leaderboard</button>
+      <button data-tab="groups" class="hidden" id="groupsTabBtn">👥 Groups</button>
       <button data-tab="shop">🎖️ Badges</button>
     </div>
 
@@ -32,6 +33,7 @@
           <div class="avatar" id="pAvatar"></div>
           <h2 id="pName" style="margin:0"></h2>
           <div class="muted" id="pGroup"></div>
+          <div id="pGroupCoins" class="group-pill hidden"></div>
           <div class="big" id="pBalance"></div>
           <div class="muted">coins available</div>
           <div id="pNext" style="margin-top:12px"></div>
@@ -58,6 +60,15 @@
       </div>
     </section>
 
+    <!-- Groups -->
+    <section id="tab-groups" class="hidden">
+      <div class="card">
+        <h2>👥 Which group is winning?</h2>
+        <p class="muted" style="margin-top:0">Group coins are earned by the whole group together, separate from your own coins. Groups are ranked by all the group coins they've earned. Swapping coins for a badge doesn't lower their rank.</p>
+        <ul id="groupBoard" class="list"></ul>
+      </div>
+    </section>
+
     <!-- Badges shop -->
     <section id="tab-shop" class="hidden">
       <div class="card">
@@ -74,13 +85,14 @@
     const $ = s => document.querySelector(s);
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const has = (name, q) => name.toLowerCase().includes(q.toLowerCase());
-    let state = { kids: [], badges: [] };
+    let state = { kids: [], groups: [], badges: [] };
+    const medal = i => ['🥇', '🥈', '🥉'][i] || (i + 1);
     let myId = new URLSearchParams(location.search).get('kid') || localStorage.getItem('myKidId');
 
     // tabs
     document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
       document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('active', x === b));
-      ['me', 'board', 'shop'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
+      ['me', 'board', 'groups', 'shop'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
     });
 
     function ranked(kids) {
@@ -113,6 +125,10 @@
       $('#pEarned').textContent = kid.earned;
       $('#pBadges').textContent = kid.badges.length;
       $('#pRank').textContent = '#' + (ranked(state.kids).findIndex(k => k.id === kid.id) + 1);
+      const gi = rankedGroups().findIndex(g => g.name === kid.group);
+      const g = rankedGroups()[gi];
+      $('#pGroupCoins').classList.toggle('hidden', !g);
+      if (g) $('#pGroupCoins').textContent = `👥 ${g.name}: ${g.balance} 🪙 group coins${g.badges.length ? ' · ' + g.badges.map(b => b.emoji).join('') : ''} · ${medal(gi)} of ${state.groups.length}`;
 
       const sorted = [...state.badges].sort((a, b) => a.cost - b.cost);
       const affordable = sorted.filter(b => b.cost <= kid.balance);
@@ -140,7 +156,6 @@
       const cur = sel.value;
       sel.innerHTML = '<option value="">All groups</option>' + groups.map(g => `<option ${g === cur ? 'selected' : ''}>${esc(g)}</option>`).join('');
       const kids = ranked(state.kids.filter(k => !sel.value || k.group === sel.value));
-      const medal = i => ['🥇', '🥈', '🥉'][i] || (i + 1);
       $('#board').innerHTML = kids.map((k, i) => `
         <li class="${k.id === myId ? 'me' : ''}">
           <span class="rank">${medal(i)}</span>
@@ -159,7 +174,22 @@
         </div>`).join('');
     }
 
-    function render() { renderProfile(); renderBoard(); renderShop(); }
+    function rankedGroups() {
+      return [...(state.groups || [])].sort((a, b) => b.earned - a.earned || b.badges.length - a.badges.length || a.name.localeCompare(b.name));
+    }
+    function renderGroupBoard() {
+      const me = state.kids.find(k => k.id === myId);
+      $('#groupsTabBtn').classList.toggle('hidden', !(state.groups || []).length);
+      $('#groupBoard').innerHTML = rankedGroups().map((g, i) => `
+        <li class="${me && me.group === g.name ? 'me' : ''}">
+          <span class="rank">${medal(i)}</span>
+          <span class="name">${esc(g.name)}<div class="sub">${g.kidCount} ${g.kidCount === 1 ? 'kid' : 'kids'} · ${g.badges.map(b => esc(b.emoji)).join('') || 'no badges yet'}</div></span>
+          <span><b>${g.badges.length}</b> 🎖️</span>
+          <span class="coins">${g.earned} 🪙</span>
+        </li>`).join('') || '<li class="muted">No groups yet</li>';
+    }
+
+    function render() { renderProfile(); renderBoard(); renderGroupBoard(); renderShop(); }
 
     async function load() {
       try {
