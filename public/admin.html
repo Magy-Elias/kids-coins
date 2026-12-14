@@ -174,6 +174,17 @@
           </div>
         </div>
         <div class="card">
+          <h2>Group badge types</h2>
+          <p class="muted" style="margin-top:0">Badges a group can get with its group coins, with their own prices.</p>
+          <ul id="gbList" class="list"></ul>
+          <div class="row" style="margin-top:8px">
+            <input id="gbEmoji" placeholder="🏆" style="width:64px" />
+            <input id="gbName" class="grow" placeholder="Group badge name" />
+            <input id="gbCost" type="number" placeholder="Cost" style="width:96px" />
+            <button id="addGroupBadge">Add</button>
+          </div>
+        </div>
+        <div class="card">
           <h2>Quick reasons</h2>
           <textarea id="reasonsText" rows="5" placeholder="One reason per line"></textarea>
           <button id="saveReasons" style="margin-top:8px">Save</button>
@@ -199,7 +210,7 @@
 
     let pin = localStorage.getItem('servantPin') || '';
     let me = localStorage.getItem('servantName') || '';
-    let state = { kids: [], groups: [], badges: [], reasons: [] };
+    let state = { kids: [], groups: [], badges: [], groupBadges: [], reasons: [] };
     const selected = new Set();
     let reason = '';
     const gSelected = new Set();
@@ -487,14 +498,14 @@
       $('#grGroup').value = state.groups.some(g => g.id === cur) ? cur : '';
       const group = state.groups.find(g => g.id === $('#grGroup').value);
       $('#grInfo').innerHTML = group ? `${esc(group.name)}'s group coins: <span class="coins">${group.balance} 🪙</span>` : '';
-      $('#grBadges').innerHTML = group ? [...state.badges].sort((a, b) => a.cost - b.cost).map(b => `
+      $('#grBadges').innerHTML = group ? ([...state.groupBadges].sort((a, b) => a.cost - b.cost).map(b => `
         <div class="badge-tile ${group.balance < b.cost ? 'locked' : ''}">
           <div class="e">${esc(b.emoji)}</div><div class="n">${esc(b.name)}</div>
           <div class="coins">${b.cost} 🪙</div>
           <button class="small" data-gb="${b.id}" ${group.balance < b.cost ? 'disabled' : ''} style="margin-top:6px">Swap</button>
-        </div>`).join('') : '';
+        </div>`).join('') || '<p class="muted">No group badges yet — add them in ⚙️ Settings → Group badge types</p>') : '';
       $('#grBadges').querySelectorAll('button[data-gb]').forEach(btn => btn.onclick = async () => {
-        const b = state.badges.find(x => x.id === btn.dataset.gb);
+        const b = state.groupBadges.find(x => x.id === btn.dataset.gb);
         if (!confirm(`Swap ${b.cost} group coins for ${b.emoji} ${b.name} for group ${group.name}?`)) return;
         try {
           await api('POST', '/api/admin/group-redeem', { groupId: group.id, badgeId: b.id, by: me });
@@ -606,8 +617,9 @@
     $('#hKid').onchange = loadHistory;
 
     // ---------- settings tab ----------
-    function renderSettings() {
-      $('#bList').innerHTML = [...state.badges].sort((a, b) => a.cost - b.cost).map(b => `
+    // Kids' and groups' badge types are managed the same way, each in its own list.
+    function renderBadgeTypes(list, badges, endpoint, who) {
+      $(list).innerHTML = [...badges].sort((a, b) => a.cost - b.cost).map(b => `
         <li>
           <span style="font-size:1.6rem">${esc(b.emoji)}</span>
           <span class="name">${esc(b.name)}</span>
@@ -615,17 +627,21 @@
           <button class="ghost small" data-be="${b.id}" title="Edit">✏️</button>
           <button class="danger small" data-bd="${b.id}" title="Delete">🗑️</button>
         </li>`).join('') || '<li class="muted">No badge types</li>';
-      $('#bList').querySelectorAll('[data-be]').forEach(btn => btn.onclick = async () => {
-        const b = state.badges.find(x => x.id === btn.dataset.be);
+      $(list).querySelectorAll('[data-be]').forEach(btn => btn.onclick = async () => {
+        const b = badges.find(x => x.id === btn.dataset.be);
         const name = prompt('Badge name:', b.name); if (name === null) return;
         const emoji = prompt('Emoji:', b.emoji); if (emoji === null) return;
         const cost = prompt('Cost (coins):', b.cost); if (cost === null) return;
-        try { await api('PATCH', '/api/admin/badges/' + b.id, { name, emoji, cost }); await load(); } catch (e) { toast(e.message, true); }
+        try { await api('PATCH', endpoint + b.id, { name, emoji, cost }); await load(); } catch (e) { toast(e.message, true); }
       });
-      $('#bList').querySelectorAll('[data-bd]').forEach(btn => btn.onclick = async () => {
-        if (!confirm('Delete this badge type? (Badges kids already have will stay)')) return;
-        try { await api('DELETE', '/api/admin/badges/' + btn.dataset.bd); await load(); } catch (e) { toast(e.message, true); }
+      $(list).querySelectorAll('[data-bd]').forEach(btn => btn.onclick = async () => {
+        if (!confirm(`Delete this badge type? (Badges ${who} already have will stay)`)) return;
+        try { await api('DELETE', endpoint + btn.dataset.bd); await load(); } catch (e) { toast(e.message, true); }
       });
+    }
+    function renderSettings() {
+      renderBadgeTypes('#bList', state.badges, '/api/admin/badges/', 'kids');
+      renderBadgeTypes('#gbList', state.groupBadges, '/api/admin/group-badges/', 'groups');
       if (document.activeElement !== $('#reasonsText')) $('#reasonsText').value = state.reasons.join('\n');
       const link = location.origin + '/';
       $('#kidsLink').href = link; $('#kidsLink').textContent = link;
@@ -634,6 +650,13 @@
       try {
         await api('POST', '/api/admin/badges', { name: $('#bName').value, emoji: $('#bEmoji').value, cost: $('#bCost').value });
         $('#bName').value = $('#bEmoji').value = $('#bCost').value = '';
+        toast('✅ Added'); await load();
+      } catch (e) { toast(e.message, true); }
+    };
+    $('#addGroupBadge').onclick = async () => {
+      try {
+        await api('POST', '/api/admin/group-badges', { name: $('#gbName').value, emoji: $('#gbEmoji').value || '🏆', cost: $('#gbCost').value });
+        $('#gbName').value = $('#gbEmoji').value = $('#gbCost').value = '';
         toast('✅ Added'); await load();
       } catch (e) { toast(e.message, true); }
     };

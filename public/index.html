@@ -76,6 +76,11 @@
         <p class="muted" style="margin-top:0">Collect coins, and when you have enough, ask your servant to swap them for a real badge you can wear at the conference!</p>
         <div id="shop" class="badge-grid"></div>
       </div>
+      <div class="card hidden" id="groupShopCard">
+        <h2>👥 Group badges</h2>
+        <p class="muted" style="margin-top:0">Your group earns these together with group coins.</p>
+        <div id="groupShop" class="badge-grid"></div>
+      </div>
     </section>
 
     <p class="center muted" style="font-size:.8rem">Updates automatically every 30 seconds</p>
@@ -85,7 +90,7 @@
     const $ = s => document.querySelector(s);
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const has = (name, q) => name.toLowerCase().includes(q.toLowerCase());
-    let state = { kids: [], groups: [], badges: [] };
+    let state = { kids: [], groups: [], badges: [], groupBadges: [] };
     const medal = i => ['🥇', '🥈', '🥉'][i] || (i + 1);
     let myId = new URLSearchParams(location.search).get('kid') || localStorage.getItem('myKidId');
 
@@ -169,6 +174,15 @@
       const kid = state.kids.find(k => k.id === myId);
       $('#shop').innerHTML = [...state.badges].sort((a, b) => a.cost - b.cost).map(b => `
         <div class="badge-tile ${kid && kid.balance < b.cost ? 'locked' : ''}">
+          <div class="e">${esc(b.emoji)}</div><div class="n">${esc(b.name)}</div>
+          <div class="coins">${b.cost} 🪙</div>
+        </div>`).join('');
+
+      const groupBadges = state.groupBadges || [];
+      const group = kid && (state.groups || []).find(g => g.name === kid.group);
+      $('#groupShopCard').classList.toggle('hidden', !groupBadges.length || !(state.groups || []).length);
+      $('#groupShop').innerHTML = [...groupBadges].sort((a, b) => a.cost - b.cost).map(b => `
+        <div class="badge-tile ${group && group.balance < b.cost ? 'locked' : ''}">
           <div class="e">${esc(b.emoji)}</div><div class="n">${esc(b.name)}</div>
           <div class="coins">${b.cost} 🪙</div>
         </div>`).join('');

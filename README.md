@@ -4,7 +4,7 @@ A simple website for giving kids coins (attendance, commitment, …) and swappin
 
 - **Kids' page** `/` — each kid picks their name and sees their coins, their badges, how far they are from the next badge, and the leaderboard.
 - **Servants' page** `/admin` — protected by a PIN: give coins to one kid, a group, or everyone; swap coins for a badge; mark the physical badge as handed out; manage kids and badge types; view history with undo; download a backup.
-- **Groups** — servants create groups, add kids to them, and give **group coins** (separate from kids' own coins, with reasons, history and undo) and swap group coins for badges. Kids see a group leaderboard and their group's coins on their profile.
+- **Groups** — servants create groups, add kids to them, and give **group coins** (separate from kids' own coins, with reasons, history and undo) and swap group coins for group badges, which have their own list and prices (Settings → Group badge types). Kids see a group leaderboard and their group's coins on their profile.
 
 ## Run locally
 

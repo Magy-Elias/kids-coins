@@ -15,7 +15,7 @@ const REDIS_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_
 const REDIS_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
-const COLLECTIONS = ['kids', 'transactions', 'redemptions', 'badges', 'groups', 'groupTransactions', 'groupRedemptions'];
+const COLLECTIONS = ['kids', 'transactions', 'redemptions', 'badges', 'groups', 'groupTransactions', 'groupRedemptions', 'groupBadges'];
 const DEFAULT_BADGES = [
   { id: 'b1', name: 'Star Badge', emoji: '⭐', cost: 50 },
   { id: 'b2', name: 'Attendance Badge', emoji: '🏅', cost: 100 },
@@ -28,7 +28,7 @@ function fileStore(file) {
   let db = null;
   const read = () => {
     if (db) return db;
-    const empty = { kids: [], transactions: [], redemptions: [], groups: [], groupTransactions: [], groupRedemptions: [], badges: structuredClone(DEFAULT_BADGES), reasons: [...DEFAULT_REASONS] };
+    const empty = { kids: [], transactions: [], redemptions: [], groups: [], groupTransactions: [], groupRedemptions: [], groupBadges: [], badges: structuredClone(DEFAULT_BADGES), reasons: [...DEFAULT_REASONS] };
     try { db = { ...empty, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; }
     catch (e) { if (e.code !== 'ENOENT') throw e; db = empty; }
     return db;
@@ -242,6 +242,7 @@ async function handleApi(req, res, pathname, query) {
       kids: s.kids.map(k => kidSummary(k, s)),
       groups: s.groups.map(g => groupSummary(g, s)),
       badges: s.badges,
+      groupBadges: s.groupBadges,
       reasons: s.reasons,
     });
   }
@@ -372,8 +373,8 @@ async function handleApi(req, res, pathname, query) {
     if (method === 'POST' && !id) {
       const group = s.groups.find(g => g.id === body.groupId);
       if (!group) throw new HttpError(404, 'Group not found');
-      const badge = s.badges.find(b => b.id === body.badgeId);
-      if (!badge) throw new HttpError(404, 'Badge not found');
+      const badge = s.groupBadges.find(b => b.id === body.badgeId);
+      if (!badge) throw new HttpError(404, 'Group badge not found');
       const { balance } = groupSummary(group, s);
       if (balance < badge.cost) throw new HttpError(400, `Not enough group coins (${balance} of ${badge.cost})`);
       await store.put('groupRedemptions', [{
@@ -452,8 +453,10 @@ async function handleApi(req, res, pathname, query) {
     }
   }
 
-  // ----- badge types -----
-  if (resource === 'badges') {
+  // ----- badge types (kids: badges, groups: group-badges, each with its own prices) -----
+  const BADGE_COLLECTIONS = { badges: 'badges', 'group-badges': 'groupBadges' };
+  if (BADGE_COLLECTIONS[resource]) {
+    const col = BADGE_COLLECTIONS[resource];
     const fields = () => {
       const name = str(body.name, 50);
       const emoji = str(body.emoji, 8) || '🏅';
@@ -463,17 +466,17 @@ async function handleApi(req, res, pathname, query) {
       return { name, emoji, cost };
     };
     if (method === 'POST' && !id) {
-      await store.put('badges', [{ id: newId(), ...fields() }]);
+      await store.put(col, [{ id: newId(), ...fields() }]);
       return send(res, 200, { ok: true });
     }
     if (method === 'PATCH' && id) {
-      const b = s.badges.find(b => b.id === id);
+      const b = s[col].find(b => b.id === id);
       if (!b) throw new HttpError(404, 'Not found');
-      await store.put('badges', [{ ...b, ...fields() }]);
+      await store.put(col, [{ ...b, ...fields() }]);
       return send(res, 200, { ok: true });
     }
     if (method === 'DELETE' && id) {
-      await store.remove('badges', [id]);
+      await store.remove(col, [id]);
       return send(res, 200, { ok: true });
     }
   }
